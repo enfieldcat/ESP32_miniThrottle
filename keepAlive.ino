@@ -37,7 +37,7 @@ static QueueHandle_t keepAliveQueue = NULL;
 // Do not use interrupt type routines to generate I/O directly
 static void keepAliveTimerHandler (TimerHandle_t xTimer)
 {
-static uint8_t tint = 0; //nominal payload to pplace into queue
+static uint8_t tint = 0; //nominal payload to place into queue
 
 xQueueSend (keepAliveQueue, &tint, 0);
 }
@@ -46,9 +46,15 @@ void keepAlive(void *pvParameters)
 // This is the keepalive task.
 {
   (void)  pvParameters;
+  uint32_t myThread = 0;
   int     lastTime;
   uint8_t queueData;
   bool turnOff = true;
+
+  if (keepaliveRunning) vTaskDelete( NULL );
+  keepaliveRunning = true;
+  //myThread = registerThread("keepAlive");
+  myThread = registerThread (pcTaskGetName(NULL));
 
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s keepAlive(NULL)\r\n", getTimeStamp());
@@ -74,8 +80,11 @@ void keepAlive(void *pvParameters)
     lastTime = keepAliveTime;
     if (lastTime > 0) xTimerStart (keepAliveTimer, pdMS_TO_TICKS(lastTime * 1000));
     while (lastTime > 0 && cmdProtocol != DCCEX) {
+      hwmThread(myThread);
       while (lastTime > 0 && (APrunning || WiFi.status() == WL_CONNECTED) && cmdProtocol != DCCEX) {
+        hwmThread(myThread);
         while (lastTime > 0 && wiCliConnected && cmdProtocol != DCCEX) {
+          hwmThread(myThread);
           if (xQueueReceive(keepAliveQueue, &queueData, pdMS_TO_TICKS((lastTime*1000)+1000)) == pdPASS) {
             if (lastTime > 0 && !turnOff) sendKeepAlive ("*");    // send the heartbeat, if we have started the sequence
             if (lastTime != keepAliveTime) { // has the period changed?
@@ -107,6 +116,8 @@ void keepAlive(void *pvParameters)
     diagEnqueue ('e', (char *) "### Stopping keep alive thread --------------------------------------------", true);
     xSemaphoreGive(diagPortSem);
   }
+  keepaliveRunning = false;
+  deregisterThread (myThread);
   vTaskDelete( NULL );
 }
 

@@ -30,6 +30,7 @@ void receiveNetData(void *pvParameters)
 {
   (void) pvParameters;
   uint64_t statusTime = 0;
+  uint32_t myThread = 0;
   uint16_t bumpCount=0;
   char inBuffer[NETWBUFFSIZE];
   char inChar;
@@ -41,6 +42,8 @@ void receiveNetData(void *pvParameters)
   int readState = 1;
   bool quit = false;
 
+  //myThread = registerThread ("ReceiveNetData");
+  myThread = registerThread (pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s receiveNetData(NULL)\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
@@ -54,6 +57,7 @@ void receiveNetData(void *pvParameters)
         Serial.printf ("%s Network connection closed (duplicate thread)\r\n", getTimeStamp());
         xSemaphoreGive(consoleSem);
       }
+      deregisterThread(myThread);
       vTaskDelete( NULL );
       return;
     }
@@ -69,6 +73,7 @@ void receiveNetData(void *pvParameters)
   setInitialData();
   #ifdef SERIALCTRL
   while (true) {
+    hwmThread(myThread);
     while (serial_dev.available()) {
       if (xSemaphoreTake(serialSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
         inChar = serial_dev.read();
@@ -89,10 +94,12 @@ void receiveNetData(void *pvParameters)
     xSemaphoreGive(shmSem);
   }
   while (netConnState (1)) {
+    hwmThread(myThread);
     if (++connChkCount > 20) {  // Reduce calls to connected check, and cache in wiCliConnected variable
       connChkCount = 0;
       // if using obsessive checks, require 3 connection failures to declare connection dead
-      if (obsessive && (!client.connected()) && (!client.connected()) && (!client.connected()) && wiCliConnected) {
+      // if (obsessive && (!client.connected()) && (!client.connected()) && (!client.connected()) && wiCliConnected) {
+      if (obsessive && wiCliConnected && !client.connected()) {
         wiCliConnected = false;
         if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
           Serial.printf ("%s connection closed to server\r\n", getTimeStamp());
@@ -101,6 +108,7 @@ void receiveNetData(void *pvParameters)
       }
     }
     while (netConnState(2)) {
+      hwmThread(myThread);
       checkVar = 0;
       // wait for a character to become available - read sometimes fails if there is none available
       while (checkVar == 0) {
@@ -205,6 +213,7 @@ void receiveNetData(void *pvParameters)
     xSemaphoreGive(diagPortSem);
   }
   #endif
+  deregisterThread(myThread);
   vTaskDelete( NULL );
 }
 
@@ -268,7 +277,8 @@ void processPacket (char *packet)
       char relayPacket[packetLength];
       strcpy (relayPacket, packet);
       strcat (relayPacket, "\r\n");
-      for (uint8_t n=0; n<maxRelay; n++) if (remoteSys != NULL && remoteSys[n].client != NULL && ((!obsessive) || remoteSys[n].client->connected() || remoteSys[n].client->connected() || remoteSys[n].client->connected())) {
+      // for (uint8_t n=0; n<maxRelay; n++) if (remoteSys != NULL && remoteSys[n].client != NULL && ((!obsessive) || remoteSys[n].client->connected() || remoteSys[n].client->connected() || remoteSys[n].client->connected())) {
+      for (uint8_t n=0; n<maxRelay; n++) if (remoteSys != NULL && remoteSys[n].client != NULL && (!obsessive || remoteSys[n].client->connected())) {
         reply2relayNode (&remoteSys[n], relayPacket);
       }
     }

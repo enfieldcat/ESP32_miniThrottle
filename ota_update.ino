@@ -551,16 +551,16 @@ bool OTAcheck4update(char* retVal, bool forceUpdate)
     if (rootCACertificate==NULL && strncmp (ota_url, "https://", 8) == 0) {
       theCert = (const char*) util_loadFile(SPIFFS, web_certFile);
       if (rootCACertificate == NULL) {
-        if (theCert != NULL) rootCACertificate = theCert;
+        if (theCert != NULL) rootCACertificate = (char*) theCert;
         else {
-          rootCACertificate = defaultCertificate;
+          rootCACertificate = (char*) defaultCertificate;
           if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
             Serial.printf ("When using https for OTA, place root certificate in file %s\r\nUsing default certificate\r\n", web_certFile);
             xSemaphoreGive(consoleSem);
           }
         }
         if (rootCACertificate == NULL) {
-          rootCACertificate = defaultCertificate;
+          rootCACertificate = (char*) defaultCertificate;
           if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
             Serial.printf ("Could not set root certificate for web site\r\n");
             xSemaphoreGive(consoleSem);

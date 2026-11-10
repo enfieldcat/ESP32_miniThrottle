@@ -35,18 +35,21 @@ SOFTWARE.
 void webListener(void *pvParameters)
 {
   static WiFiClient webServerClient[MAXWEBCONNECT];
+  uint32_t myThread = 0;
   uint8_t i = 1;
   uint8_t j = 0;
+  uint8_t limit = 24;
   uint64_t lastActTime = esp_timer_get_time();
-  uint64_t exitTime = (uS_TO_S_FACTOR * 60.0) * nvs_get_int ("webTimeOut", WEBLIFETIME);
+  uint64_t exitTime = (uS_TO_S_FACTOR * 60.0) * nvs_get_int ((const char* const) "webTimeOut", WEBLIFETIME);
  
+  myThread = registerThread (pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s webListener(NULL)\r\n", getTimeStamp());
+    Serial.printf ((const char* const) "%s webListener(NULL)\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
   }
   // Want only one web server thread at a time
   // if starting a new one, wait for existing ones to finish
-  while (i > 0 && j < 120) {
+  while (i > 0 && j < limit) {
     if (xSemaphoreTake(webServerSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
       i = webServerCount;
       if (i == 0) {
@@ -55,17 +58,22 @@ void webListener(void *pvParameters)
         }
       else j++;
       xSemaphoreGive(webServerSem);
-      if (j > 0) delay(1000);
+      if (j > 0) delay(200);
     }
-    else semFailed ("webServerSem", __FILE__, __LINE__);
+    else {
+      semFailed ((const char* const) "webServerSem", __FILE__, __LINE__);
+      deregisterThread(myThread);
+      vTaskDelete( NULL );
+    }
   }
-  if (j == 120) {
-    // we have waited 120 seconds for old web server to stop, it has not
+  if (j == limit) {
+    // we have waited <limit> cycles for old web server to stop, it has not
     // therefore we will terminate this instance
     if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-      Serial.printf ("%s New instance of Webserver stopped after waiting for previous one to complete\r\n", getTimeStamp());
+      Serial.printf ((const char* const)"%s New instance of Webserver stopped after waiting for previous one to complete\r\n", getTimeStamp());
       xSemaphoreGive(consoleSem);
     }
+    deregisterThread  (myThread);
     vTaskDelete( NULL );
   }
   // Wait for WiFi connection
@@ -74,7 +82,7 @@ void webListener(void *pvParameters)
 
   // Should we advertise as a service?
   #if WEBLIFETIME == 0
-  mdns_txt_item_t txtrecord[] = {{(char*)"server", (char*)PRODUCTNAME}, {(char*)"version", (char*)VERSION}};
+  mdns_txt_item_t txtrecord[] = {{(const char* const)"server", (const char* const)PRODUCTNAME}, {(const char* const)"version", (const char* const)VERSION}};
   mdns_service_add(NULL, "_http", "_tcp", webPort, txtrecord, 2);
   #endif
 
@@ -83,10 +91,10 @@ void webListener(void *pvParameters)
   webServer->begin();
   // webServer->setNoDelay(true);
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    uint16_t tint =  nvs_get_int ("webTimeOut", WEBLIFETIME);
-    Serial.printf ("%s Webserver started, port %d, ", getTimeStamp(), webPort);
-    if (tint == 0) Serial.printf ("no idle expiry\r\n");
-    else Serial.printf ("will stop after %d minutes inactivity\r\n", tint);
+    uint16_t tint =  nvs_get_int ((const char* const) "webTimeOut", WEBLIFETIME);
+    Serial.printf ((const char* const)"%s Webserver started, port %d, ", getTimeStamp(), webPort);
+    if (tint == 0) Serial.printf ((const char* const)"no idle expiry\r\n");
+    else Serial.printf ((const char* const)"will stop after %d minutes inactivity\r\n", tint);
     xSemaphoreGive(consoleSem);
   }
   // generate the admin string as a once off task
@@ -95,36 +103,37 @@ void webListener(void *pvParameters)
     char t_userName[64];
     char t_userPass[64];
     unsigned char encoded[128];
-    nvs_get_string ("webuser", t_userName, WEBUSER, sizeof(t_userName));
-    nvs_get_string ("webpass", t_userPass, WEBPASS, sizeof(t_userPass));
+    nvs_get_string ((const char* const)"webuser", t_userName, WEBUSER, sizeof(t_userName));
+    nvs_get_string ((const char* const)"webpass", t_userPass, WEBPASS, sizeof(t_userPass));
     strcat (t_userName, ":");
     strcat (t_userName, t_userPass);
     // unsigned char * encoded = base64_encode((const unsigned char *)t_userName, strlen(t_userName), &outputLength);
-    mbedtls_base64_encode(encoded, 128, &outputLength, (const unsigned char*) t_userName, strlen(t_userName));
+    mbedtls_base64_encode(encoded, 128, &outputLength, (unsigned char*) t_userName, strlen(t_userName));
     if (outputLength < sizeof(webCredential)) {
       strncpy (webCredential, (const char*) encoded, outputLength);
       webCredential[outputLength] = '\0';
       for (uint8_t n=0; n < strlen(webCredential); n++) if (webCredential[n]<=' ') webCredential[n]='\0';
     }
     else if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-      Serial.printf ("%s Encoded web credential too long, configure shorter webuser or webpass.\r\n", getTimeStamp());
+      Serial.printf ((const char* const) "%s Encoded web credential too long, configure shorter webuser or webpass.\r\n", getTimeStamp());
       xSemaphoreGive(consoleSem);
     }
     //free (encoded);
   }
   if (diagIsRunning && xSemaphoreTake(diagPortSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    diagEnqueue ('e', (char *) "### Starting web server ---------------------------------------------------", true);
+    diagEnqueue ('e', (const char* const) "### Starting web server ---------------------------------------------------", true);
     xSemaphoreGive(diagPortSem);
   }
   // Wait for incoming connections for as long as there is a connection
   while (webIsRunning) {
+    hwmThread(myThread);
     if (APrunning || WiFi.status() == WL_CONNECTED) {
       if (webServer->hasClient()) {
         for(i = 0; i < MAXWEBCONNECT; i++) {
           if (!webServerClient[i] || !webServerClient[i].connected()){
             if(webServerClient[i]) webServerClient[i].stop();
             webServerClient[i] = webServer->available();
-            xTaskCreate(webHandler, "webHandler", 7168, &webServerClient[i], 4, NULL);
+            xTaskCreate(webHandler, (const char* const) "webHandler", 7168, &webServerClient[i], 4, NULL);
             i = MAXWEBCONNECT + 1;
             lastActTime = esp_timer_get_time();
           }
@@ -132,7 +141,7 @@ void webListener(void *pvParameters)
         if (i == MAXWEBCONNECT) {
           webServer->available().stop();  // no worker threads available
           if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-            Serial.printf ("%s Rejecting new web client, all available worker slots connected.\r\n", getTimeStamp());
+            Serial.printf ((const char* const) "%s Rejecting new web client, all available worker slots connected.\r\n", getTimeStamp());
             xSemaphoreGive(consoleSem);
           }
         }
@@ -143,7 +152,7 @@ void webListener(void *pvParameters)
     if (exitTime > 0 && (esp_timer_get_time() - lastActTime) > exitTime) {
       webIsRunning = false;
       if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-        Serial.printf ("%s Webserver terminating due to inactivity\r\n", getTimeStamp());
+        Serial.printf ((const char* const) "%s Webserver terminating due to inactivity\r\n", getTimeStamp());
         xSemaphoreGive(consoleSem);
       }
     }
@@ -156,18 +165,19 @@ void webListener(void *pvParameters)
     startWeb = true;
   }
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s Webserver stopped\r\n", getTimeStamp());
+    Serial.printf ((const char* const) "%s Webserver stopped\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
   }
   if (xSemaphoreTake(webServerSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     webServerCount--;
     xSemaphoreGive(webServerSem);
   }
-  else semFailed ("webServerSem", __FILE__, __LINE__);
+  else semFailed ((const char* const) "webServerSem", __FILE__, __LINE__);
   if (diagIsRunning && xSemaphoreTake(diagPortSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    diagEnqueue ('e', (char *) "### Stopping web server ---------------------------------------------------", true);
+    diagEnqueue ('e', (const char* const) "### Stopping web server ---------------------------------------------------", true);
     xSemaphoreGive(diagPortSem);
   }
+  deregisterThread(myThread);
   vTaskDelete( NULL );
 }
 
@@ -180,17 +190,17 @@ void webListener(void *pvParameters)
 \* --------------------------------------------------------------------------- */
 const char* mkWebHeader (WiFiClient *myClient, int code, uint8_t format, bool keepAlive)
 {
-  const char *shortMsg[]   = {"OK", "Server Error"         , "Not Found"     , "Unauthorized" };
-  const char *errMessage[] = {"OK", "Internal server error", "Page not found", "Authorization required for access" };
-  const char *msgType[]    = {"text/html", "text/plain", "text/css", "image/ico", "image/jpeg", "image/png" };
+  static const char *shortMsg[]   = {"OK", "Server Error"         , "Not Found"     , "Unauthorized" };
+  static const char *errMessage[] = {"OK", "Internal server error", "Page not found", "Authorization required for access" };
+  static const char *msgType[]    = {"text/html", "text/plain", "text/css", "image/ico", "image/jpeg", "image/png" };
   char cacheStr[50];
   char keepAStr[30];
   char authStr[60];
   int  msgIndex;
-  uint32_t cacheTimeout = (nvs_get_int ("cacheTimeout", WEBCACHE)) * 60;
+  uint32_t cacheTimeout = (nvs_get_int ((const char* const) "cacheTimeout", WEBCACHE)) * 60;
   
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s mkWebHeader(%x, %d, %d, bool)\r\n", getTimeStamp(), myClient, code, format);
+    Serial.printf ((const char* const)"%s mkWebHeader(%x, %d, %d, bool)\r\n", getTimeStamp(), myClient, code, format);
     xSemaphoreGive(consoleSem);
   }
   switch (code) {
@@ -199,30 +209,30 @@ const char* mkWebHeader (WiFiClient *myClient, int code, uint8_t format, bool ke
     case 404: msgIndex = 2; break;
     default: code = 500; msgIndex = 1; break;
   }
-  if (format>1) { sprintf (cacheStr, "Cache-Control: max-age=%d, public\r\n", cacheTimeout); }
-  else { sprintf (cacheStr, "Pragma: no-cache\r\nCache-Control: no-cache\r\n"); }
-  if (keepAlive) sprintf (keepAStr, "Connection: keep-alive\r\n");
-  else sprintf (keepAStr, "Connection: close\r\n");
-  if (code == 401) { sprintf (authStr, "WWW-Authenticate: Basic realm=\"%s\"\r\n", PRODUCTNAME); }
+  if (format>1) { sprintf (cacheStr, (const char* const) "Cache-Control: max-age=%d, public\r\n", cacheTimeout); }
+  else { sprintf (cacheStr, (const char* const) "Pragma: no-cache\r\nCache-Control: no-cache\r\n"); }
+  if (keepAlive) sprintf (keepAStr, (const char* const)"Connection: keep-alive\r\n");
+  else sprintf (keepAStr, (const char* const) "Connection: close\r\n");
+  if (code == 401) { sprintf (authStr, (const char* const) "WWW-Authenticate: Basic realm=\"%s\"\r\n", PRODUCTNAME); }
   else authStr[0] = '\0';
   // Careful: Each printf becomes a TCP packet fragment, combine packets where practical
   // excessive fragmentation is inefficient
-  myClient->printf ("HTTP/1.0 %d %s\r\nContent-type: %s\r\nServer: %s\r\n%s%s%s\r\n", code, shortMsg[msgIndex], msgType[format], PRODUCTNAME, cacheStr, keepAStr, authStr);
+  myClient->printf ((const char* const) "HTTP/1.0 %d %s\r\nContent-type: %s\r\nServer: %s\r\n%s%s%s\r\n", code, shortMsg[msgIndex], msgType[format], PRODUCTNAME, cacheStr, keepAStr, authStr);
   if (showWebHeaders && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("web  --> HTTP/1.0 %d %s\r\n", code, shortMsg[msgIndex]);
-    Serial.printf ("web  --> Content-type: %s\r\n", msgType[format]);
-    Serial.printf ("web  --> Server: %s\r\n", PRODUCTNAME);
+    Serial.printf ((const char* const) "web  --> HTTP/1.0 %d %s\r\n", code, shortMsg[msgIndex]);
+    Serial.printf ((const char* const) "web  --> Content-type: %s\r\n", msgType[format]);
+    Serial.printf ((const char* const) "web  --> Server: %s\r\n", PRODUCTNAME);
     if (format>1) {
-      Serial.printf ("web  --> Cache-Control: max-age=1800, public\r\n");
+      Serial.printf ((const char* const) "web  --> Cache-Control: max-age=1800, public\r\n");
     }
     else {
-      Serial.printf ("web  --> Pragma: no-cache\r\n");
-      Serial.printf ("web  --> Cache-Control: no-cache\r\n");
+      Serial.printf ((const char* const) "web  --> Pragma: no-cache\r\n");
+      Serial.printf ((const char* const) "web  --> Cache-Control: no-cache\r\n");
     }
-    if (keepAlive) Serial.printf ("web  --> Connection: keep-alive\r\n");
-    else Serial.printf ("web  --> Connection: close\r\n");
+    if (keepAlive) Serial.printf ((const char* const) "web  --> Connection: keep-alive\r\n");
+    else Serial.printf ((const char* const) "web  --> Connection: close\r\n");
     if (code == 401) {
-      Serial.printf ("web  --> WWW-Authenticate: Basic realm=\"%s\"\r\n", PRODUCTNAME);
+      Serial.printf ((const char* const)"web  --> WWW-Authenticate: Basic realm=\"%s\"\r\n", PRODUCTNAME);
     }
     xSemaphoreGive(consoleSem);
   }
@@ -238,6 +248,7 @@ const char* mkWebHeader (WiFiClient *myClient, int code, uint8_t format, bool ke
 void webHandler(void *pvParameters)
 {
   WiFiClient *myClient = (WiFiClient*) pvParameters;
+  uint32_t myThread = 0;
   char *content = NULL;
   char myUri[BUFFSIZE];
   char inBuffer[BUFFSIZE];   // WEB_BUFFER_SIZE or BUFFSIZE?
@@ -254,8 +265,9 @@ void webHandler(void *pvParameters)
   uint16_t dataSize  = 0;
   fs::FS fs = (fs::FS) SPIFFS;
 
+  myThread = registerThread (pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s webHandler(%x)\r\n", getTimeStamp(), myClient);
+    Serial.printf ((const char* const) "%s webHandler(%x)\r\n", getTimeStamp(), myClient);
     xSemaphoreGive(consoleSem);
   }
   myUri[0] = '\0';
@@ -264,13 +276,14 @@ void webHandler(void *pvParameters)
     myID = webClientCount;
     xSemaphoreGive(webServerSem);
   }
-  else semFailed ("webServerSem", __FILE__, __LINE__);
+  else semFailed ((const char* const) "webServerSem", __FILE__, __LINE__);
   if (showWebHeaders && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("web%d --- OPEN %d\r\n", myID, myID);
+    Serial.printf ((const char* const) "web%d --- OPEN %d\r\n", myID, myID);
     xSemaphoreGive(consoleSem);
   }
   keepAlive = true;
   while (keepAlive && webConnState(myClient, 1)) {
+    hwmThread(myThread);
     authenticated = false;
     hostName[0] = '\0';
     dataSize = 0;
@@ -287,7 +300,7 @@ void webHandler(void *pvParameters)
           inChar = myClient->read();
           xSemaphoreGive(tcpipSem);
         }
-        else semFailed ("tcpipSem", __FILE__, __LINE__);
+        else semFailed ((const char* const) "tcpipSem", __FILE__, __LINE__);
         if (inChar=='\n' || inChar == '\r') {
           if (lineCount == 0 && tPtr == 0) ; // White-space-fluff at start of request - ignore
           else if (inChar == '\n' && lastChar == '\r'); // ignore \n if it follows \r
@@ -297,11 +310,11 @@ void webHandler(void *pvParameters)
               if (tPtr==sizeof(inBuffer)) inBuffer[tPtr-1] = '\0';
               else inBuffer[tPtr] = '\0';
               tPtr = 0;
-              if (showWebHeaders) Serial.printf ("web%d <-- %s\r\n", myID, inBuffer);
+              if (showWebHeaders) Serial.printf ((const char* const) "web%d <-- %s\r\n", myID, inBuffer);
               lastChar = inChar;
               lineCount++;
               if (lineCount == 1) {
-                if (strncmp(inBuffer, "GET ", 4) == 0 || strncmp(inBuffer, "POST ", 5) == 0) {
+                if (strncmp(inBuffer, (const char* const) "GET ", 4) == 0 || strncmp(inBuffer, (const char* const) "POST ", 5) == 0) {
                   uint16_t n=4;
                   while (inBuffer[n] == ' ') n++; // waste additional white space
                   for (uint16_t j=n; j<BUFFSIZE && cont; j++) {
@@ -314,7 +327,7 @@ void webHandler(void *pvParameters)
                 }
                 else {
                   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-                    Serial.printf  ("%s Unrecognised web request: ", getTimeStamp());
+                    Serial.printf  ((const char* const) "%s Unrecognised web request: ", getTimeStamp());
                     Serial.println (inBuffer);
                     myUri[0] = '\0';
                     xSemaphoreGive(consoleSem);
@@ -322,7 +335,7 @@ void webHandler(void *pvParameters)
                 }
               }
               else {
-                if (strncmp (inBuffer, "Authorization: Basic ", 21) == 0) {
+                if (strncmp (inBuffer, (const char* const) "Authorization: Basic ", 21) == 0) {
                   if (strcmp (&inBuffer[21], webCredential) == 0) {
                     authenticated = true;
                   }
@@ -331,14 +344,14 @@ void webHandler(void *pvParameters)
                 for (uint8_t j=0; j<n; j++) {
                   inBuffer[j] = tolower(inBuffer[j]);
                 }
-                if (strncmp (inBuffer, "connection: ", 12) == 0) {
-                  if (strncmp (&inBuffer[12], "keep-alive", 10) == 0) keepAlive = true;
+                if (strncmp (inBuffer, (const char* const) "connection: ", 12) == 0) {
+                  if (strncmp (&inBuffer[12], (const char* const) "keep-alive", 10) == 0) keepAlive = true;
                   else keepAlive = false;
                 }
-                else if (strncmp (inBuffer, "content-length: ", 16) == 0) {
+                else if (strncmp (inBuffer, (const char* const) "content-length: ", 16) == 0) {
                   contentLength = util_str2int (&inBuffer[16]);
                 }
-                else if (strncmp (inBuffer, "host: ", 6) == 0) {
+                else if (strncmp (inBuffer, (const char* const) "host: ", 6) == 0) {
                   if (strlen(inBuffer) > (sizeof(hostName) + 6)) inBuffer[sizeof(hostName)+5] = '\0';
                   strcpy (hostName, &inBuffer[6]);
                 }
@@ -360,7 +373,8 @@ void webHandler(void *pvParameters)
       uint16_t n = 0;
       uint16_t i = 0;
   
-      if (usePSRAM) content = (char*) malloc(contentLength+1); // Add 1 for a terminating null
+      hwmThread(myThread); 
+      if (usePSRAM) content = (char*) ps_malloc(contentLength+1); // Add 1 for a terminating null
       else content = (char*) malloc(contentLength+1); // Add 1 for a terminating null
       for (n=0, i=0; n<contentLength && myClient->available()>0; n++) {
         inChar = myClient->read();
@@ -387,57 +401,57 @@ void webHandler(void *pvParameters)
     if (myClient->connected() && myUri[0]!='\0') {
       // now call a hander appropriate to the thing being requested
       if (strcmp (myUri, "/") == 0) mkWebSysStat(myClient, keepAlive, false, NULL, 0);  // Unauthenticated stats page
-      else if (strncmp (myUri, "/status", 7) == 0) {
+      else if (strncmp (myUri, (const char* const) "/status", 7) == 0) {
         if (authenticated) mkWebSysStat(myClient, keepAlive, true, content, dataSize);  // Authenticated stats page
         else mkWebError (myClient, 401, myUri, keepAlive);
         }
-      else if (strncmp (myUri, "/editLoco", 7) == 0) {
+      else if (strncmp (myUri, (const char* const) "/editLoco", 7) == 0) {
         if (authenticated) mkWebEditLoco(myClient, keepAlive, true, content, dataSize);  // Authenticated stats page
         else mkWebError (myClient, 401, myUri, keepAlive);
         }
-      else if (strncmp (myUri, "/edit/", 6) == 0) {                            // Edit a file
+      else if (strncmp (myUri, (const char* const) "/edit/", 6) == 0) {                            // Edit a file
         if (authenticated) mkWebEditor (myClient, myUri, keepAlive, hostName);
         else mkWebError (myClient, 401, myUri, keepAlive);
         }
-      else if (strcmp  (myUri, "/save") == 0) {                                // Save general config settings
+      else if (strcmp  (myUri, (const char* const) "/save") == 0) {                                // Save general config settings
         if (authenticated) {
           keepAlive = false;
           mkWebSave (myClient, content, dataSize, keepAlive);
           }
         else mkWebError (myClient, 401, myUri, keepAlive);
         }
-      else if (strcmp  (myUri, "/files") == 0) {                               // List internal files
+      else if (strcmp  (myUri, (const char* const) "/files") == 0) {                               // List internal files
         if (authenticated) {
           mkWebFileIndex (myClient);
           }
         else mkWebError (myClient, 401, myUri, keepAlive);
         }
-      else if (strcmp  (myUri, "/config") == 0) {                              // Edit general config settings
+      else if (strcmp  (myUri, (const char* const) "/config") == 0) {                              // Edit general config settings
         if (authenticated) {
           mkWebConfig (myClient, keepAlive);
           }
         else mkWebError (myClient, 401, myUri, keepAlive);
         }
-      else if (strcmp  (myUri, "/wifi") == 0) {                                // Update WiFi networks and passwords
+      else if (strcmp  (myUri, (const char* const) "/wifi") == 0) {                                // Update WiFi networks and passwords
         if (authenticated) {
           mkWebWiFi (myClient, content, dataSize, keepAlive);
           }
         else mkWebError (myClient, 401, myUri, keepAlive);
         }
-      else if (strcmp  (myUri, "/password") == 0) {                            // Update local admin password
+      else if (strcmp  (myUri, (const char* const) "/password") == 0) {                            // Update local admin password
         if (authenticated) {
           mkWebAdmin (myClient, content, dataSize, keepAlive);
           }
         else mkWebError (myClient, 401, myUri, keepAlive);
         }
-      else if (strcmp  (myUri, "/functions") == 0) {                           // Update function maps
+      else if (strcmp  (myUri, (const char* const) "/functions") == 0) {                           // Update function maps
         if (authenticated) {
           mkWebFunctionMap (myClient, content, dataSize, keepAlive);
           }
         else mkWebError (myClient, 401, myUri, keepAlive);
         }
       #ifdef RELAYPORT
-      else if (strcmp  (myUri, "/fastclock") == 0) {                           // configure fast-clock
+      else if (strcmp  (myUri, (const char* const) "/fastclock") == 0) {                           // configure fast-clock
         if (authenticated) {
           mkFastClock (myClient, content, dataSize, keepAlive);
           }
@@ -448,11 +462,11 @@ void webHandler(void *pvParameters)
         File file = fs.open(myUri);
         if(file){
           int format = 1;
-          if (strlen(myUri)>6 && strcmp (&myUri[strlen(myUri)-4], ".htm") == 0 || strcmp (&myUri[strlen(myUri)-5], ".html") == 0) format = 0;
-          else if (strlen(myUri)>6 && strcmp (&myUri[strlen(myUri)-4], ".css") == 0) format = 2;
-          else if (strlen(myUri)>6 && strcmp (&myUri[strlen(myUri)-4], ".ico") == 0) format = 3;
-          else if (strlen(myUri)>6 && strcmp (&myUri[strlen(myUri)-4], ".jpg") == 0 || strcmp (&myUri[strlen(myUri)-5], ".jpeg") == 0) format = 4;
-          else if (strlen(myUri)>6 && strcmp (&myUri[strlen(myUri)-4], ".png") == 0) format = 5;
+          if (strlen(myUri)>6 && strcmp (&myUri[strlen(myUri)-4], (const char* const) ".htm") == 0 || strcmp (&myUri[strlen(myUri)-5], (const char* const) ".html") == 0) format = 0;
+          else if (strlen(myUri)>6 && strcmp (&myUri[strlen(myUri)-4], (const char* const) ".css") == 0) format = 2;
+          else if (strlen(myUri)>6 && strcmp (&myUri[strlen(myUri)-4], (const char* const) ".ico") == 0) format = 3;
+          else if (strlen(myUri)>6 && strcmp (&myUri[strlen(myUri)-4], (const char* const) ".jpg") == 0 || strcmp (&myUri[strlen(myUri)-5], (const char* const) ".jpeg") == 0) format = 4;
+          else if (strlen(myUri)>6 && strcmp (&myUri[strlen(myUri)-4], (const char* const) ".png") == 0) format = 5;
           mkWebHeader (myClient, 200, format, keepAlive);
           webDumpFile (myClient, &file, false);
           file.close();
@@ -477,12 +491,13 @@ void webHandler(void *pvParameters)
     webClientCount--;
     xSemaphoreGive(webServerSem);
   }
-  else semFailed ("webServerSem", __FILE__, __LINE__);
+  else semFailed ((const char* const) "webServerSem", __FILE__, __LINE__);
   myClient->stop();
   if (showWebHeaders && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("web%d --- CLOSED %d\r\n", myID, myID);
+    Serial.printf ((const char* const) "web%d --- CLOSED %d\r\n", myID, myID);
     xSemaphoreGive(consoleSem);
   }
+  deregisterThread(myThread);
   vTaskDelete( NULL );
 }
 
@@ -501,7 +516,7 @@ bool webConnState (WiFiClient *myClient, uint8_t chkmode)
     }
     xSemaphoreGive(tcpipSem);
   }
-  else semFailed ("tcpipSem", __FILE__, __LINE__);
+  else semFailed ((const char* const) "tcpipSem", __FILE__, __LINE__);
   return (retval);
 }
 
@@ -523,7 +538,7 @@ char* webScanData (char* contents, const char* varName, const uint16_t dataSize)
   uint8_t varLen = 0;
 
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s webScanData(%x, %s, %d)\r\n", getTimeStamp(), contents, varName, dataSize);
+    Serial.printf ((const char* const) "%s webScanData(%x, %s, %d)\r\n", getTimeStamp(), contents, varName, dataSize);
     xSemaphoreGive(consoleSem);
   }
   strcpy (myVar, varName);
@@ -555,7 +570,7 @@ void webDumpFile (WiFiClient *myClient, File *file, bool encode)
   uint16_t dumpPtr = 0;
 
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s webDumpFile(%x, %x, encode)\r\n", getTimeStamp(), myClient, file);
+    Serial.printf ((const char* const) "%s webDumpFile(%x, %x, encode)\r\n", getTimeStamp(), myClient, file);
     xSemaphoreGive(consoleSem);
   }
   while (file->available()) {
@@ -567,11 +582,11 @@ void webDumpFile (WiFiClient *myClient, File *file, bool encode)
           dumpPtr = 0;
         }
         switch (inChar) {
-        case '&': myClient->printf ("&amp;");     break;
-        case '"': myClient->printf ("&quot;");    break;
-        case '<': myClient->printf ("&lt;");      break;
-        case '>': myClient->printf ("&gt;");      break;
-        case '\\': myClient->printf ("&#39;");    break;
+        case '&': myClient->printf ((const char* const) "&amp;");     break;
+        case '"': myClient->printf ((const char* const) "&quot;");    break;
+        case '<': myClient->printf ((const char* const) "&lt;");      break;
+        case '>': myClient->printf ((const char* const) "&gt;");      break;
+        case '\\': myClient->printf ((const char* const) "&#39;");    break;
         default:  dumpBuffer[dumpPtr++] = inChar; break;
         }
       }
@@ -594,19 +609,19 @@ void escape_html(const char *src, char *dest) {
     while (*src) {
         switch (*src) {
             case '&':
-                dest += sprintf(dest, "&amp;");
+                dest += sprintf(dest, (const char* const) "&amp;");
                 break;
             case '<':
-                dest += sprintf(dest, "&lt;");
+                dest += sprintf(dest, (const char* const) "&lt;");
                 break;
             case '>':
-                dest += sprintf(dest, "&gt;");
+                dest += sprintf(dest, (const char* const) "&gt;");
                 break;
             case '"':
-                dest += sprintf(dest, "&quot;");
+                dest += sprintf(dest, (const char* const) "&quot;");
                 break;
             case '\'':
-                dest += sprintf(dest, "&#39;");
+                dest += sprintf(dest, (const char* const) "&#39;");
                 break;
             default:
                 *dest++ = *src;
@@ -623,19 +638,19 @@ void unescape_html(const char *src, char *dest) {
 
     while (*src) {
         if (*src == '&') {
-            if (strncmp(src, "&amp;", 5) == 0) {
+            if (strncmp(src, (const char* const) "&amp;", 5) == 0) {
                 *dest++ = '&';
                 src += 5;
-            } else if (strncmp(src, "&lt;", 4) == 0) {
+            } else if (strncmp(src, (const char* const) "&lt;", 4) == 0) {
                 *dest++ = '<';
                 src += 4;
-            } else if (strncmp(src, "&gt;", 4) == 0) {
+            } else if (strncmp(src, (const char* const) "&gt;", 4) == 0) {
                 *dest++ = '>';
                 src += 4;
-            } else if (strncmp(src, "&quot;", 6) == 0) {
+            } else if (strncmp(src, "(const char* const) &quot;", 6) == 0) {
                 *dest++ = '"';
                 src += 6;
-            } else if (strncmp(src, "&#39;", 5) == 0 || strncmp(src, "&apos;", 6) == 0) {
+            } else if (strncmp(src, (const char* const) "&#39;", 5) == 0 || strncmp(src, "&apos;", 6) == 0) {
                 *dest++ = '\'';
                 src += (*(src + 1) == '#') ? 5 : 6;
             } else {
@@ -659,33 +674,33 @@ void mkWebEditor (WiFiClient *myClient, char *myUri, bool keepAlive, char *hostN
   File file = fs.open(&myUri[5]);
 
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s mkWebEditor(%x, %s, keepAlive, %s)\r\n", getTimeStamp(), myClient, myUri, hostName);
+    Serial.printf ((const char* const) "%s mkWebEditor(%x, %s, keepAlive, %s)\r\n", getTimeStamp(), myClient, myUri, hostName);
     xSemaphoreGive(consoleSem);
   }
   mkWebHeader (myClient, 200, 0, keepAlive);
   mkWebHtmlHeader (myClient, &myUri[5], 0);
-  myClient->printf ((const char*)"<h2>File Contents</h2><form action=\"/save\" method=\"post\">");
-  myClient->printf ((const char*)"<textarea id=\"editdata\" name=\"editdata\" rows=\"24\" cols=\"80\">");
+  myClient->printf ((const char* const)"<h2>File Contents</h2><form action=\"/save\" method=\"post\">");
+  myClient->printf ((const char* const)"<textarea id=\"editdata\" name=\"editdata\" rows=\"24\" cols=\"80\">");
   if(file){
     webDumpFile (myClient, &file, true);
     file.close();
   }
   else {
-    myClient->printf ((const char*)"File not found");
+    myClient->printf ((const char* const)"File not found");
   }
-  myClient->printf ((const char*)"</textarea><br><h2>Save Options</h2>");
-  myClient->printf ((const char*)"<label for=\"fileName\">Save file as: </label><input id=\"fileName\" name=\"fileName\" value=\"%s\"><br>", &myUri[5]);
-  myClient->printf ((const char*)"<input type=\"radio\" id=\"applyStd\" name=\"applyconfig\" value=\"0\" checked=\"true\"><label for=\"applyStd\">Save and perform no further action</label><br>");
-  myClient->printf ((const char*)"<input type=\"radio\" id=\"applyConf\" name=\"applyconfig\" value=\"1\"><label for=\"applyConf\">Save and apply as configuration change</label><br>");
-  myClient->printf ((const char*)"<input type=\"radio\" id=\"applyAuto\" name=\"applyconfig\" value=\"2\"><label for=\"applyAuto\">Save and run as automation script</label><br>");
-  myClient->printf ((const char*)"<input type=\"submit\" value=\"Save\"></form><br><p>To access file outside editor: <a href=\"http://");
+  myClient->printf ((const char* const)"</textarea><br><h2>Save Options</h2>");
+  myClient->printf ((const char* const)"<label for=\"fileName\">Save file as: </label><input id=\"fileName\" name=\"fileName\" value=\"%s\"><br>", &myUri[5]);
+  myClient->printf ((const char* const)"<input type=\"radio\" id=\"applyStd\" name=\"applyconfig\" value=\"0\" checked=\"true\"><label for=\"applyStd\">Save and perform no further action</label><br>");
+  myClient->printf ((const char* const)"<input type=\"radio\" id=\"applyConf\" name=\"applyconfig\" value=\"1\"><label for=\"applyConf\">Save and apply as configuration change</label><br>");
+  myClient->printf ((const char* const)"<input type=\"radio\" id=\"applyAuto\" name=\"applyconfig\" value=\"2\"><label for=\"applyAuto\">Save and run as automation script</label><br>");
+  myClient->printf ((const char* const)"<input type=\"submit\" value=\"Save\"></form><br><p>To access file outside editor: <a href=\"http://");
   if (hostName == NULL) {
-    myClient->printf ((const char*)"%s.local%s\">http://%s.local%s</a></p>", tname, &myUri[5], tname, &myUri[5]);
+    myClient->printf ((const char* const)"%s.local%s\">http://%s.local%s</a></p>", tname, &myUri[5], tname, &myUri[5]);
   }
   else {
-    myClient->printf ((const char*)"%s%s\">http://%s%s</a></p>", hostName, &myUri[5], hostName, &myUri[5]);
+    myClient->printf ((const char* const)"%s%s\">http://%s%s</a></p>", hostName, &myUri[5], hostName, &myUri[5]);
   }
-  myClient->printf ((const char*)"</td></tr></table><hr></body></html>\r\n");
+  myClient->printf ((const char* const)"</td></tr></table><hr></body></html>\r\n");
 }
 
 
@@ -698,86 +713,86 @@ void mkWebEditor (WiFiClient *myClient, char *myUri, bool keepAlive, char *hostN
 void mkWebClearTextWarning (WiFiClient *myClient, const char *parameter, const char* action)
 {
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s mkWebEditor(%x, %s, %s)\r\n", getTimeStamp(), myClient, parameter, action);
+    Serial.printf ((const char* const)"%s mkWebEditor(%x, %s, %s)\r\n", getTimeStamp(), myClient, parameter, action);
     xSemaphoreGive(consoleSem);
   }
-  myClient->printf ((const char*)"<h2>Warning</h2><p>By continuing you will transfer password secrets in plain text. This means other parties may be able to scan %s on this %s if they are snooping on this network. ", parameter, PRODUCTNAME);
-  myClient->printf ((const char*)"Using the serial interface to check or update passwords is more secure.</p><p>Updating of passwords using this web interface is strongly discouraged.</p><p>Do you wish to continue?</p><form action=\"/%s\" method=\"post\">", action);
-  myClient->printf ((const char*)"<input type=\"radio\" id=\"yesnocrypt\" name=\"acceptnocrypt\" value=\"yes\"><label for=\"yesnocrypt\">Yes</label>");
-  myClient->printf ((const char*)"<input type=\"radio\" id=\"nonocrypt\" name=\"acceptnocrypt\" value=\"no\" checked=\"true\"><label for=\"nonocrypt\">No</label>");
-  myClient->printf ((const char*)"<br><br><input type=\"submit\" value=\"Continue\"></form>");
+  myClient->printf ((const char* const)"<h2>Warning</h2><p>By continuing you will transfer password secrets in plain text. This means other parties may be able to scan %s on this %s if they are snooping on this network. ", parameter, PRODUCTNAME);
+  myClient->printf ((const char* const)"Using the serial interface to check or update passwords is more secure.</p><p>Updating of passwords using this web interface is strongly discouraged.</p><p>Do you wish to continue?</p><form action=\"/%s\" method=\"post\">", action);
+  myClient->printf ((const char* const)"<input type=\"radio\" id=\"yesnocrypt\" name=\"acceptnocrypt\" value=\"yes\"><label for=\"yesnocrypt\">Yes</label>");
+  myClient->printf ((const char* const)"<input type=\"radio\" id=\"nonocrypt\" name=\"acceptnocrypt\" value=\"no\" checked=\"true\"><label for=\"nonocrypt\">No</label>");
+  myClient->printf ((const char* const)"<br><br><input type=\"submit\" value=\"Continue\"></form>");
 }
 
 
 void mkWebWiFi(WiFiClient *myClient, char *data, uint16_t dataSize, bool keepAlive)
 {
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s mkWebWiFi(%x, %x, %d, keepAlive)\r\n", getTimeStamp(), myClient, data, dataSize);
+    Serial.printf ((const char* const) "%s mkWebWiFi(%x, %x, %d, keepAlive)\r\n", getTimeStamp(), myClient, data, dataSize);
     xSemaphoreGive(consoleSem);
   }
-  char *webcontinue = webScanData (data, "acceptnocrypt", dataSize);
-  if (webcontinue != NULL && strcmp(webcontinue, "no")==0) {
+  char *webcontinue = webScanData (data, (const char* const) "acceptnocrypt", dataSize);
+  if (webcontinue != NULL && strcmp(webcontinue, (const char* const) "no")==0) {
      mkWebSysStat(myClient, keepAlive, false, NULL, 0);
      return;
   }
   mkWebHeader (myClient, 200, 0, keepAlive);
-  mkWebHtmlHeader (myClient, "Update Wifi Access", 0);
+  mkWebHtmlHeader (myClient, (const char* const) "Update Wifi Access", 0);
   if (webcontinue == NULL) {
-    mkWebClearTextWarning (myClient, "all the WiFi password(s)", "wifi");
+    mkWebClearTextWarning (myClient, (const char* const) "all the WiFi password(s)", "wifi");
   }
   else if (strcmp(webcontinue, "yes")==0) {
     char ssidName[16];
     char passName[16];
     char myssid[33];
     char mypass[33];
-    uint8_t WiFiMode   = nvs_get_int ("WiFiMode", defaultWifiMode);
-    uint8_t apChannel  = nvs_get_int ("apChannel", APCHANNEL);
+    uint8_t WiFiMode   = nvs_get_int ((const char* const) "WiFiMode", defaultWifiMode);
+    uint8_t apChannel  = nvs_get_int ((const char* const) "apChannel", APCHANNEL);
     uint8_t staConnect = nvs_get_int ("staConnect", 0);
     
-    myClient->printf ((const char*)"<form action=\"/save\" method=\"post\">");
-    myClient->printf ((const char*)"<h2>Access Point Mode</h2><table><tr><th>Setting</th><th>Value</th></tr>");
-    myClient->printf ((const char*)"<tr><td>Access Point Mode<br>AKA &quot;Hot Spot&quot;</td><td><input type=\"radio\" id=\"APEnableYes\" name=\"APEnable\" value=\"yes\"");
-    if ((WiFiMode & 2) > 0) myClient->printf ((const char*)" checked=\"true\"");
-    myClient->printf ((const char*)"><label for=\"APEnableYes\">Enable</label><br><input type=\"radio\" id=\"APEnableNo\" name=\"APEnable\" value=\"no\"");
-    if ((WiFiMode & 2) == 0) myClient->printf ((const char*)" checked=\"true\"");
-    myClient->printf ((const char*)"><label for=\"APEnableNo\">Disable</label></td></tr>");
-    nvs_get_string ("APname", myssid, tname,  sizeof(myssid));
-    nvs_get_string ("APpass", mypass, "none", sizeof(mypass));
-    myClient->printf ((const char*)"<tr><td>AP SSID Name</td><td><input type=\"text\" name=\"APname\" value=\"%s\" minlength=\"4\"></td></tr>", myssid);
-    myClient->printf ((const char*)"<tr><td>AP Password</td><td><input type=\"password\" name=\"APpass\" value=\"%s\" minlength=\"4\"></td></tr>", mypass);
-    myClient->printf ((const char*)"<tr><td>AP Channel (1-13)</td><td><input type=\"number\" name=\"apChannel\" value=\"%d\" min=\"1\" max=\"13\" size=\"5\"></td></tr>", apChannel);
-    myClient->printf ((const char*)"<tr><td>Max Clients (1-%d)</td><td><input type=\"number\" name=\"apClients\" value=\"%d\" min=\"1\" max=\"13\" size=\"5\"></td></tr>", MAXAPCLIENTS, nvs_get_int("apClients", DEFAPCLIENTS));
-    myClient->printf ((const char*)"</table><p><strong>Note:</strong></p><ul><li>A password of less than 8 characters will create an open access point</li><li>Access point mode is typically only used for relays, and not for stand-alone throttles</li></ul><h2>Station Mode</h2><table>");
-    myClient->printf ((const char*)"<tr><th>Setting</th><th>Value</th></tr><tr><td>Station Mode</td><td><input type=\"radio\" id=\"STAEnableYes\" name=\"STAEnable\" value=\"yes\"");
-    if ((WiFiMode & 1) > 0) myClient->printf ((const char*)" checked=\"true\"");
-    myClient->printf ((const char*)"><label for=\"STAEnableYes\">Enable</label><br><input type=\"radio\" id=\"STAEnableNo\" name=\"STAEnable\" value=\"no\"");
-    if ((WiFiMode & 1) == 0) myClient->printf ((const char*)" checked=\"true\"");
-    myClient->printf ((const char*)"><label for=\"STAEnableNo\">Disable</label></td></tr><tr><td>Connect to</td><td><input type=\"radio\" id=\"STAConnect0\" name=\"staConnect\" value=\"0\"");
-    if (staConnect == 0) myClient->printf ((const char*)" checked=\"true\"");
-    myClient->printf ((const char*)"><label for=\"STAConnect0\">First found in sequence below</label><br><input type=\"radio\" id=\"STAConnect1\" name=\"staConnect\" value=\"1\"");
-    if (staConnect == 1) myClient->printf ((const char*)" checked=\"true\"");
-    myClient->printf ((const char*)"><label for=\"STAConnect1\">Strongest signal in table below</label><br><input type=\"radio\" id=\"STAConnect2\" name=\"staConnect\" value=\"2\"");
-    if (staConnect == 2) myClient->printf ((const char*)" checked=\"true\"");
-    myClient->printf ((const char*)"><label for=\"STAConnect2\">Strongest signal including any unknown open access points</label><br><input type=\"radio\" id=\"STAConnect3\" name=\"staConnect\" value=\"3\"");
-    if (staConnect == 3) myClient->printf ((const char*)" checked=\"true\"");
-    myClient->printf ((const char*)"><label for=\"STAConnect3\">Sequential probe of list below (use for hidden SSIDs)</label></td></tr></table><p><strong>Note</strong></p><ul><li>First 3 options work for SSIDs which are not hidden</li></ul>");
-    myClient->printf ((const char*)"<table><tr><th>Index</th><th>SSID</th><th>Password</th></tr>");
+    myClient->printf ((const char* const)"<form action=\"/save\" method=\"post\">");
+    myClient->printf ((const char* const)"<h2>Access Point Mode</h2><table><tr><th>Setting</th><th>Value</th></tr>");
+    myClient->printf ((const char* const)"<tr><td>Access Point Mode<br>AKA &quot;Hot Spot&quot;</td><td><input type=\"radio\" id=\"APEnableYes\" name=\"APEnable\" value=\"yes\"");
+    if ((WiFiMode & 2) > 0) myClient->printf ((const char* const)" checked=\"true\"");
+    myClient->printf ((const char* const)"><label for=\"APEnableYes\">Enable</label><br><input type=\"radio\" id=\"APEnableNo\" name=\"APEnable\" value=\"no\"");
+    if ((WiFiMode & 2) == 0) myClient->printf ((const char* const)" checked=\"true\"");
+    myClient->printf ((const char* const)"><label for=\"APEnableNo\">Disable</label></td></tr>");
+    nvs_get_string ((const char* const) "APname", myssid, tname,  sizeof(myssid));
+    nvs_get_string ((const char* const)"APpass", mypass, "none", sizeof(mypass));
+    myClient->printf ((const char* const)"<tr><td>AP SSID Name</td><td><input type=\"text\" name=\"APname\" value=\"%s\" minlength=\"4\"></td></tr>", myssid);
+    myClient->printf ((const char* const)"<tr><td>AP Password</td><td><input type=\"password\" name=\"APpass\" value=\"%s\" minlength=\"4\"></td></tr>", mypass);
+    myClient->printf ((const char* const)"<tr><td>AP Channel (1-13)</td><td><input type=\"number\" name=\"apChannel\" value=\"%d\" min=\"1\" max=\"13\" size=\"5\"></td></tr>", apChannel);
+    myClient->printf ((const char* const)"<tr><td>Max Clients (1-%d)</td><td><input type=\"number\" name=\"apClients\" value=\"%d\" min=\"1\" max=\"13\" size=\"5\"></td></tr>", MAXAPCLIENTS, nvs_get_int("apClients", DEFAPCLIENTS));
+    myClient->printf ((const char* const)"</table><p><strong>Note:</strong></p><ul><li>A password of less than 8 characters will create an open access point</li><li>Access point mode is typically only used for relays, and not for stand-alone throttles</li></ul><h2>Station Mode</h2><table>");
+    myClient->printf ((const char* const)"<tr><th>Setting</th><th>Value</th></tr><tr><td>Station Mode</td><td><input type=\"radio\" id=\"STAEnableYes\" name=\"STAEnable\" value=\"yes\"");
+    if ((WiFiMode & 1) > 0) myClient->printf ((const char* const)" checked=\"true\"");
+    myClient->printf ((const char* const)"><label for=\"STAEnableYes\">Enable</label><br><input type=\"radio\" id=\"STAEnableNo\" name=\"STAEnable\" value=\"no\"");
+    if ((WiFiMode & 1) == 0) myClient->printf ((const char* const)" checked=\"true\"");
+    myClient->printf ((const char* const)"><label for=\"STAEnableNo\">Disable</label></td></tr><tr><td>Connect to</td><td><input type=\"radio\" id=\"STAConnect0\" name=\"staConnect\" value=\"0\"");
+    if (staConnect == 0) myClient->printf ((const char* const)" checked=\"true\"");
+    myClient->printf ((const char* const)"><label for=\"STAConnect0\">First found in sequence below</label><br><input type=\"radio\" id=\"STAConnect1\" name=\"staConnect\" value=\"1\"");
+    if (staConnect == 1) myClient->printf ((const char* const)" checked=\"true\"");
+    myClient->printf ((const char* const)"><label for=\"STAConnect1\">Strongest signal in table below</label><br><input type=\"radio\" id=\"STAConnect2\" name=\"staConnect\" value=\"2\"");
+    if (staConnect == 2) myClient->printf ((const char* const)" checked=\"true\"");
+    myClient->printf ((const char* const)"><label for=\"STAConnect2\">Strongest signal including any unknown open access points</label><br><input type=\"radio\" id=\"STAConnect3\" name=\"staConnect\" value=\"3\"");
+    if (staConnect == 3) myClient->printf ((const char* const)" checked=\"true\"");
+    myClient->printf ((const char* const)"><label for=\"STAConnect3\">Sequential probe of list below (use for hidden SSIDs)</label></td></tr></table><p><strong>Note</strong></p><ul><li>First 3 options work for SSIDs which are not hidden</li></ul>");
+    myClient->printf ((const char* const)"<table><tr><th>Index</th><th>SSID</th><th>Password</th></tr>");
     for (uint8_t n=0; n<WIFINETS; n++) {
       sprintf (ssidName, "wifissid_%d", n);
       sprintf (passName, "wifipass_%d", n);
       nvs_get_string (ssidName, myssid, "none", sizeof(myssid));
       nvs_get_string (passName, mypass, "none", sizeof(mypass));
-      myClient->printf ((const char*)"<tr><td align=\"right\">%d</td><td><input type=\"text\" name=\"%s\" value=\"%s\" minlength=\"4\"></td><td><input type=\"password\" name=\"%s\" value=\"%s\" minlength=\"4\"></input></tr>", n, ssidName, myssid, passName, mypass);
+      myClient->printf ((const char* const)"<tr><td align=\"right\">%d</td><td><input type=\"text\" name=\"%s\" value=\"%s\" minlength=\"4\"></td><td><input type=\"password\" name=\"%s\" value=\"%s\" minlength=\"4\"></input></tr>", n, ssidName, myssid, passName, mypass);
     }
-    myClient->printf ((const char*)"</table><p><strong>Note:</strong></p><ul><li>Hidden SSIDs will be ignored</li><li>Use a password of &quot;none&quot; if SSID has no password (open accesspoint)</li></ul>");
+    myClient->printf ((const char* const)"</table><p><strong>Note:</strong></p><ul><li>Hidden SSIDs will be ignored</li><li>Use a password of &quot;none&quot; if SSID has no password (open accesspoint)</li></ul>");
       if (numberOfNetworks > 0) {
-      myClient->printf ((const char*)"<h2>Discovered Networks</h2><table><tr><th>SSID</th><th>RSSI</th><th>Address</th><th>Channel</th><th>Encryption</th></tr>");
+      myClient->printf ((const char* const)"<h2>Discovered Networks</h2><table><tr><th>SSID</th><th>RSSI</th><th>Address</th><th>Channel</th><th>Encryption</th></tr>");
       for (uint8_t i=0; i<numberOfNetworks; i++) {
-        myClient->printf ((const char*)"<tr><td>%s</td><td align=\"right\">%d</td><td>%s</td><td align=\"right\">%d</td><td>%s</td></tr>", WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.BSSIDstr(i).c_str(), WiFi.channel(i), wifi_EncryptionType(WiFi.encryptionType(i)));
+        myClient->printf ((const char* const)"<tr><td>%s</td><td align=\"right\">%d</td><td>%s</td><td align=\"right\">%d</td><td>%s</td></tr>", WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.BSSIDstr(i).c_str(), WiFi.channel(i), wifi_EncryptionType(WiFi.encryptionType(i)));
       }
-      myClient->printf ((const char*)"</table>");
+      myClient->printf ((const char* const)"</table>");
     }
-  myClient->printf ((const char*)"<br><br><input type=\"submit\" value=\"Save\"></form></td></tr></table><hr></body></html>\r\n");
+  myClient->printf ((const char* const)"<br><br><input type=\"submit\" value=\"Save\"></form></td></tr></table><hr></body></html>\r\n");
   }
 }
 
@@ -785,18 +800,18 @@ void mkWebWiFi(WiFiClient *myClient, char *data, uint16_t dataSize, bool keepAli
 void mkWebAdmin(WiFiClient *myClient, char *data, uint16_t dataSize, bool keepAlive)
 {
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s mkWebWiFi(%x, %x, %d, keepAlive)\r\n", getTimeStamp(), myClient, data, dataSize);
+    Serial.printf ((const char* const) "%s mkWebAdmin(%x, %x, %d, keepAlive)\r\n", getTimeStamp(), myClient, data, dataSize);
     xSemaphoreGive(consoleSem);
   }
-  char *webcontinue = webScanData (data, "acceptnocrypt", dataSize);
-  if (webcontinue != NULL && strcmp(webcontinue, "no")==0) {
+  char *webcontinue = webScanData (data, (const char* const) "acceptnocrypt", dataSize);
+  if (webcontinue != NULL && strcmp(webcontinue, (const char* const) "no")==0) {
      mkWebSysStat(myClient, keepAlive, false, NULL, 0);
      return;
   }
   mkWebHeader (myClient, 200, 0, keepAlive);
-  mkWebHtmlHeader (myClient, "Update Web-Admin Access", 0);
+  mkWebHtmlHeader (myClient, (const char* const) "Update Web-Admin Access", 0);
   if (webcontinue == NULL) {
-    mkWebClearTextWarning (myClient, "the web administrative credential", "password");
+    mkWebClearTextWarning (myClient, (const char* const) "the web administrative credential", (const char* const)" password");
   }
   else if (strcmp(webcontinue, "yes")==0) {
     char webuser[64];
@@ -821,7 +836,8 @@ void mkWebAdmin(WiFiClient *myClient, char *data, uint16_t dataSize, bool keepAl
 \* --------------------------------------------------------------------------- */
 void mkWebConfig (WiFiClient *myClient, bool keepAlive)
 {
-  #if (defined (ESP32C3) || defined (ESP32C6))
+  #if ( defined ESP32C3 ) || ( defined ESP32C6 )
+  #warning "CPU has only 80 and 160 MHz options"
   uint8_t speedOpts[] = { 80, 160, 0 };
   #else
   uint8_t speedOpts[] = { 80, 160, 240, 0 };
@@ -857,7 +873,7 @@ void mkWebConfig (WiFiClient *myClient, bool keepAlive)
   mkWebHeader (myClient, 200, 0, keepAlive);
   mkWebHtmlHeader (myClient, "Update Configuration", 0);
   myClient->printf ((const char*)"<form action=\"/save\" method=\"post\"><h2>Device &amp; Display</h2><table>");
-  myClient->printf ((const char*)"<tr><td>Name </td><td><input type=\"text\" id=\"tname\" name=\"tname\" value=\"%s\" minlength=\"4\" maxlength=\"%d\"> Alphnumeric and a single word please</td></tr>", tTname, sizeof(tname)-1);
+  myClient->printf ((const char*)"<tr><td>Name </td><td><input type=\"text\" id=\"tname\" name=\"tname\" value=\"%s\" minlength=\"4\" maxlength=\"%d\"> Alphnumeric and a single word</td></tr>", tTname, sizeof(tname)-1);
   #ifndef NOCPUSPEED
   myClient->printf ((const char*)"<tr><td>CPU Speed </td><td>");
   cpuSpeed = nvs_get_int ("cpuspeed", 0);
@@ -955,7 +971,7 @@ void mkWebConfig (WiFiClient *myClient, bool keepAlive)
   #endif   // NODISPLAY
   myClient->printf ((const char*)"</table>");
   #ifdef RELAYPORT
-  #if (defined (ESP32C3) || defined (ESP32C6))
+  #if ( defined ESP32C3 ) || ( defined ESP32C6 )
   if (cpuSpeed!=160) myClient->printf ((const char*)"<p><strong>NB:</strong> When relaying the fastest CPU speed (160MHz) is recommended. Current value is %d MHz.</p>", cpuSpeed);
   #else
   if (cpuSpeed!=240) myClient->printf ((const char*)"<p><strong>NB:</strong> When relaying the fastest CPU speed (240MHz) is recommended. Current value is %d MHz.</p>", cpuSpeed);

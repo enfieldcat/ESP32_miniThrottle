@@ -587,7 +587,8 @@ private:
     }
     // create a copy of the current line that we can parse
     for (; inLine[lineLen] != '\n' && inLine[lineLen] != '\r' && inLine[lineLen] != '\0'; lineLen++);
-    buffer = (char*) malloc(lineLen+1);
+    if (usePSRAM) buffer = (char*) ps_malloc(lineLen+1);
+    else buffer = (char*) malloc(lineLen+1);
     for (uint16_t j=0; j<=lineLen; j++) buffer[j] = inLine[j];
     // waste leading white space
     for (instruction = buffer; *instruction==' '; instruction++);
@@ -612,7 +613,7 @@ private:
           break;
         case 1 :   // place keypad entry in queue  - key
           if (nparam==2) {
-            param[1][0]= util_menuKeySwap(param[1][0]);
+            if (!drivingLoco) param[1][0]= util_menuKeySwap(param[1][0]);
             xQueueSend (keyboardQueue, param[1], 0);
           }
           break;
@@ -1033,9 +1034,14 @@ private:
         #ifdef USENEOPIXEL
         case RGB:
           if (stackPtr == 3)
-            neopixelWrite(pinNr, lifoStack[0], lifoStack[1], lifoStack[2]);
+            neopixelWrite(pinNr, (uint8_t) lifoStack[1], (uint8_t) lifoStack[0], (uint8_t) lifoStack[2]);
           break;
         #endif
+        default:
+        if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+          Serial.printf ("%s Unknown I/O function\r\n", getTimeStamp());
+          xSemaphoreGive(consoleSem);
+          }
         }
       }
     }
@@ -1085,13 +1091,15 @@ private:
         // Create a jump table and clear contents
         uint32_t mallocSize = 1+(jumptableSize*sizeof(jumpTable_s));
         if (mallocSize > 0) {
-          jumpTable = (jumpTable_s*) malloc (mallocSize);
+          if (usePSRAM) jumpTable = (jumpTable_s*) ps_malloc (mallocSize);
+          else jumpTable = (jumpTable_s*) malloc (mallocSize);
           for (uint32_t z=0; z<mallocSize; z++) ((char*)jumpTable)[z]='\0';
         }
         // Create a line table and clear contents
         mallocSize = 1+(numberOfLines*sizeof(lineTable_s));
         if (mallocSize > 0) {
-          lineTable = (lineTable_s*) malloc (mallocSize);
+          if (usePSRAM) lineTable = (lineTable_s*) ps_malloc (mallocSize);
+          else lineTable = (lineTable_s*) malloc (mallocSize);
           for (uint32_t z=0; z<mallocSize; z++) ((char*)lineTable)[z]='\0';
         }
         if (lineTable != NULL) {
@@ -1195,13 +1203,17 @@ private:
 
   static void runbgThread(void *pvParameters)
   {
+    uint32_t myThread = 0;
     uint8_t indexer = 0;
+
+    myThread = registerThread (pcTaskGetName(NULL));
     if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
       Serial.printf ("%s runbgThread(%s)\r\n", getTimeStamp(), (char*) pvParameters);
       xSemaphoreGive(consoleSem);
     }
     indexer = allocateProc((char*) pvParameters);
     if (indexer<PROCTABLESIZE) (new runAutomation)->runLoadFile (indexer);
+    deregisterThread (myThread);
     vTaskDelete( NULL );
   }
 #endif  ///FILESUPPORT

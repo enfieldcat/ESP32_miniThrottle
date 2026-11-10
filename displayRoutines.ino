@@ -148,7 +148,7 @@ void setupFonts()
 }
 
 
-void mkLocoMenu()
+void mkLocoMenu(uint32_t myThread)
 {
   char *locoMenu[locomotiveCount+2];
   const char lastOpt[] = { "Enter loco ID" };
@@ -167,7 +167,7 @@ void mkLocoMenu()
     && wiCliConnected
     #endif
     ) {
-    result = displayMenu ((const char**) locoMenu, locomotiveCount+2, lastLocoMenuOption);
+    result = displayMenu ((const char**) locoMenu, myThread, locomotiveCount+2, lastLocoMenuOption);
     if (result == (locomotiveCount + 2)) result = 0;
     else if (result == (locomotiveCount + 1)) {
       // Deal with ad-hoc entry of locomotive
@@ -195,14 +195,14 @@ void mkLocoMenu()
       // Pass details on to CAB control / locomotive driver
       lastLocoMenuOption = result - 1;
       initialLoco  = lastLocoMenuOption;
-      locomotiveDriver ();
+      locomotiveDriver (myThread);
       result = 255;
       while (xQueueReceive(keyboardQueue, &commandKey, pdMS_TO_TICKS(debounceTime)) == pdPASS) {}
     }
   }
 }
 
-void mkTurnoutMenu()
+void mkTurnoutMenu(uint32_t myThread)
 {
   char *switchMenu[turnoutCount + 1];
   char *stateMenu[] ={(char*)"Close", (char*)"Throw"};
@@ -227,14 +227,14 @@ void mkTurnoutMenu()
     && wiCliConnected
     #endif
     ) {
-    result = displayMenu ((const char**) switchMenu, turnoutCount+1, lastSwitchMenuOption);
+    result = displayMenu ((const char**) switchMenu, myThread, turnoutCount+1, lastSwitchMenuOption);
     if (result == (turnoutCount+1)) result = 0;  // give option to go to previous menu
     if (result > 0) {
       lastSwitchMenuOption = result - 1;
       if (turnoutList[result-1].state == turnoutState[0].state) option = 0;
       else option = 1;
       // reqState = displayMenu ((const char**) stateMenu, turnoutStateCount, option);
-      reqState = displayMenu ((const char**) stateMenu, 2, option);
+      reqState = displayMenu ((const char**) stateMenu, myThread, 2, option);
       if (reqState != 0) {
         if (reqState == 2) operation = 'T';
         setTurnout (result-1, operation);
@@ -245,7 +245,7 @@ void mkTurnoutMenu()
 }
 
 
-void mkRouteMenu()
+void mkRouteMenu(uint32_t myThread)
 {
   char *routeMenu[routeCount + 1];
   uint8_t result = 255;
@@ -266,7 +266,7 @@ void mkRouteMenu()
     && wiCliConnected
     #endif
     ) {
-    result = displayMenu ((const char**)routeMenu, routeCount+1, lastRouteMenuOption);
+    result = displayMenu ((const char**)routeMenu, myThread, routeCount+1, lastRouteMenuOption);
     if (result == (routeCount+1)) result = 0;  // give option to go to previous menu
     if (result > 0) {
       lastRouteMenuOption = result - 1;
@@ -275,7 +275,7 @@ void mkRouteMenu()
   }
 }
 
-void mkPowerMenu()
+void mkPowerMenu(uint32_t myThread)
 {
   const char *PowerOptions[] = {"Track Power On", "Track Power Off"};
   uint8_t result = 255;
@@ -287,12 +287,12 @@ void mkPowerMenu()
   }
   if (trackPower) option = 0;
   else option = 1;
-  result = displayMenu(PowerOptions , 2, option);
+  result = displayMenu(PowerOptions, myThread, 2, option);
   if (result != 0) setTrackPower (result);
 }
 
 
-void mkConfigMenu()
+void mkConfigMenu(uint32_t myThread)
 {
   const char *configMenu[] = {"Bidirectional Mode", "CPU Speed", "Font", "Info", "Protocol", "Restart", "Rotate Screen", "Server IP", "Server Port", "Speed Step", "Prev. Menu"};
   char *address;
@@ -316,7 +316,7 @@ void mkConfigMenu()
   reference[6] = 200;  // Rotate screen
   #endif
   while (result != 0) {
-    result = displayMenu (configMenu, reference, 11, (result-1));
+    result = displayMenu (configMenu, myThread, reference, 11, (result-1));
     switch (result) {
       case 1:
         if (displayYesNo ("Bidirectional mode?")) {
@@ -329,17 +329,17 @@ void mkConfigMenu()
         }
         break;
       case 2:
-        mkCpuSpeedMenu();
+        mkCpuSpeedMenu(myThread);
         break;
       case 3:
-        mkFontMenu();
+        mkFontMenu(myThread);
         break;
       case 4:
-        displayInfo();
+        displayInfo(myThread);
         xQueueReceive(keyboardQueue, &commandKey, pdMS_TO_TICKS(30000)); // 30 second timeout
         break;
       case 5:
-        mkProtoPref();
+        mkProtoPref(myThread);
         break;
       case 6:
         setDisconnected();
@@ -348,7 +348,7 @@ void mkConfigMenu()
         ESP.restart();
         break;
       case 7:
-        mkRotateMenu();
+        mkRotateMenu(myThread);
         break;
       case 8:
         address = enterAddress ("Server IP Address:");
@@ -376,7 +376,7 @@ void mkConfigMenu()
         }
         break;
       case 10:
-        mkSpeedStepMenu();
+        mkSpeedStepMenu(myThread);
         break;
       default:
         result = 0;
@@ -386,7 +386,7 @@ void mkConfigMenu()
   inConfigMenu = false;
 }
 
-void mkCVMenu()
+void mkCVMenu(uint32_t myThread)
 {
   const char *cvMenu[] = {"Read Loco Addr", "Read CV Byte", "Write Loco Addr", "Write CV Byte", "Write CV Bit", "Prev. Menu"};
   static uint8_t lastCvMenuOption = 0;
@@ -406,7 +406,7 @@ void mkCVMenu()
       && wiCliConnected
       #endif
       ) {
-      result = displayMenu (cvMenu, 6, lastCvMenuOption);
+      result = displayMenu (cvMenu, myThread, 6, lastCvMenuOption);
       if (result > 0) lastCvMenuOption = result - 1;
       switch (result) {
         case 1:
@@ -503,7 +503,7 @@ void mkCVMenu()
   else displayTempMessage ((char*)txtWarning, "CV programming requires use of DCC-Ex protocol", true);
 }
 
-void mkFontMenu()
+void mkFontMenu(uint32_t myThread)
 {
   char fontMenu[sizeof(fontWidth) + 1][32];
   char *mp[sizeof(fontWidth) + 1];
@@ -516,7 +516,7 @@ void mkFontMenu()
   for (uint8_t n=0; n<sizeof(fontWidth); n++) sprintf (fontMenu[n], "%s (%dx%d chars)", fontLabel[n], (screenWidth/fontWidth[n]), (screenHeight/fontHeight[n]));
   sprintf (fontMenu[sizeof(fontWidth)], prevMenuOption);
   for (uint8_t n=0;n<sizeof(fontWidth) + 1; n++) mp[n] = (char*) &fontMenu[n];
-  result = displayMenu ((const char**) mp, (sizeof(fontWidth) + 1), 1);
+  result = displayMenu ((const char**) mp, myThread, (sizeof(fontWidth) + 1), 1);
   if (result > 0 && result <= sizeof(fontWidth)) {
     result--;
     nvs_put_int ( "fontIndex", result);
@@ -525,7 +525,7 @@ void mkFontMenu()
 }
 
 
-void mkSpeedStepMenu()
+void mkSpeedStepMenu(uint32_t myThread)
 {
   char speedMenu[10][10];
   char *mp[10];
@@ -539,14 +539,14 @@ void mkSpeedStepMenu()
   for (uint8_t n=0; n<9 ;n++) sprintf (speedMenu[n], "%d/click",  n+1);
   sprintf (speedMenu[9], prevMenuOption);
   for (uint8_t n=0; n<10; n++) mp[n] = (char*) &speedMenu[n];
-  result = displayMenu ((const char **) mp, 10, speedStep-1);
+  result = displayMenu ((const char **) mp, myThread, 10, speedStep-1);
   if (result > 0 && result <= 9) {
     nvs_put_int ( "speedStep", result);
   }
 }
 
 
-void mkCpuSpeedMenu()
+void mkCpuSpeedMenu(uint32_t myThread)
 {
   const char *cpuMenu[] = {"80MHz", "160MHz", "240MHz", "Prev. Menu"};
   uint8_t result;
@@ -566,7 +566,7 @@ void mkCpuSpeedMenu()
       result = 0;
       break;
   }
-  result = displayMenu (cpuMenu, 4, result);
+  result = displayMenu (cpuMenu, myThread, 4, result);
   switch (result) {
     case 1:
       nvs_put_int ( "cpuspeed", 80);
@@ -581,7 +581,7 @@ void mkCpuSpeedMenu()
 }
 
 
-void mkProtoPref()
+void mkProtoPref(uint32_t myThread)
 {
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s mkProtoPref()\r\n", getTimeStamp());
@@ -590,14 +590,14 @@ void mkProtoPref()
   const char *protoMenu[] = {"WiThrottle", "DCC-Ex", "Prev. Menu"};
   int defProto = cmdProtocol - 1;
   if (defProto < 0) defProto = 0;
-  uint8_t result = displayMenu (protoMenu, 3, defProto);
+  uint8_t result = displayMenu (protoMenu, myThread, 3, defProto);
   if (result > 0 && result<3) {
     cmdProtocol = result;
     nvs_put_int ( "defaultProto", result);
   }
 }
 
-uint8_t mkCabMenu() // In CAB menu - Returns the count of owned locos
+uint8_t mkCabMenu(uint32_t myThread) // In CAB menu - Returns the count of owned locos
 {
   const char *CABOptions[] = {"Add Loco", "Consist Reversal", "Remove Loco", "Routes", "Set Lead Loco", "Turnouts", "Return"} ;
 
@@ -617,13 +617,13 @@ uint8_t mkCabMenu() // In CAB menu - Returns the count of owned locos
   if (routeCount == 0   || (menuMask&4) > 0) reference[5] = 200;  // Routes   are array index 2 in baseMenu => mask 0x04
   if (retval <= 1)      {reference[1] = 200; reference[4] = 200;  }
   retval = 0;
-  result = displayMenu((const char**)CABOptions, reference , 7, 2);
+  result = displayMenu((const char**)CABOptions, myThread, reference , 7, 2);
   if (result == 1) {     // Add loco, should only show locos we don't yet own
     char *addOpts [locomotiveCount+1];
     for (uint8_t n = 0; n<locomotiveCount; n++) if (!locoRoster[n].owned) addOpts[option++] = locoRoster[n].name;
     addOpts[option++] = (char*) "Enter loco ID";
     addOpts[option++] = (char*) "Return";
-    result = displayMenu ((const char**) addOpts, option, 0);
+    result = displayMenu ((const char**) addOpts, myThread, option, 0);
     if (result != 0 && result < option) {
       if (result < option -1) {
         option = 255;
@@ -698,10 +698,10 @@ uint8_t mkCabMenu() // In CAB menu - Returns the count of owned locos
     }
   }
   else if (result == 2) {
-    mkSetReverseMenu();
+    mkSetReverseMenu(myThread);
   }
   else if (result == 3) {  // remove loco, should only list locos we own
-    result = mkGetLocoMenu(0);
+    result = mkGetLocoMenu(0, myThread);
     if (result != 255) {
       setLocoOwnership (result, false);
       locoRoster[result].owned = false;
@@ -711,13 +711,13 @@ uint8_t mkCabMenu() // In CAB menu - Returns the count of owned locos
     }
   }
   else if (result == 4) {
-    mkRouteMenu();
+    mkRouteMenu(myThread);
   }
   else if (result == 5) {
-    mkSetLeadLocoMenu();
+    mkSetLeadLocoMenu(myThread);
   }
   else if (result == 6) {
-    mkTurnoutMenu();
+    mkTurnoutMenu(myThread);
   }
   for (uint8_t n = 0; n<limit; n++) if (locoRoster[n].owned) retval++;
   return (retval);
@@ -727,7 +727,7 @@ uint8_t mkCabMenu() // In CAB menu - Returns the count of owned locos
 // variation 0 exclude lead loco
 // variation 1 include lead loco
 // return loco index in roster
-uint8_t mkGetLocoMenu (uint8_t variation)
+uint8_t mkGetLocoMenu (uint8_t variation, uint32_t myThread)
 {
   uint8_t limit = locomotiveCount + MAXCONSISTSIZE;
   uint8_t retVal=255;
@@ -745,16 +745,16 @@ uint8_t mkGetLocoMenu (uint8_t variation)
   }
   reference[option] = 255;
   selectOpts[option++] = (char*) "Return";
-  count = displayMenu ((const char**) selectOpts, option, leadIndex);
+  count = displayMenu ((const char**) selectOpts, myThread, option, leadIndex);
   if (count > 0 && count < option) {
     retVal = reference[count-1];
   }
   return(retVal);
 }
 
-void mkSetReverseMenu()
+void mkSetReverseMenu(int32_t myThread)
 {
-  uint8_t switchLoco = mkGetLocoMenu(1);
+  uint8_t switchLoco = mkGetLocoMenu(1, myThread);
 
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s mkSetReverseMenu()\r\n", getTimeStamp());
@@ -776,9 +776,9 @@ void mkSetReverseMenu()
   }
 }
 
-void mkSetLeadLocoMenu()
+void mkSetLeadLocoMenu(uint32_t myThread)
 {
-  uint8_t newLead = mkGetLocoMenu(1);
+  uint8_t newLead = mkGetLocoMenu(1, myThread);
 
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s mkSetLeadLocoMenu()\r\n", getTimeStamp());
@@ -807,7 +807,7 @@ void mkSetLeadLocoMenu()
   }
 }
 
-void mkRotateMenu()
+void mkRotateMenu(int32_t myThread)
 {
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s mkRotateMenu()\r\n", getTimeStamp());
@@ -823,7 +823,7 @@ void mkRotateMenu()
   uint8_t opts = 5;
   const char *rotateMenu[] = {"0 deg (Normal)", "90 deg Right", "180 deg (Invert)", "90 deg Left", "Prev. Menu"};
   #endif
-  uint8_t result = displayMenu (rotateMenu, opts, 0);
+  uint8_t result = displayMenu (rotateMenu, myThread, opts, 0);
   if (result > 0 && result < opts) {
     result--;
     screenRotate = result;
@@ -833,7 +833,7 @@ void mkRotateMenu()
   #endif
 }
 
-void displayInfo()
+void displayInfo(uint32_t myThread)
 {
   char outData[80];
   uint8_t lineNr = 0;
@@ -948,14 +948,15 @@ void displayInfo()
   }
   // Got thus far ... so back to opt zero;
   currentOpt = 0;
-  if (lineNr==0) displayInfo(); // try again if we displayed nothing
+  if (lineNr==0) displayInfo(myThread); // try again if we displayed nothing
+  hwmThread(myThread);
 }
 
 
 //
 // display menu after weeding out code-200(dead) items not for display
 //
-uint8_t displayMenu (const char **menuItems, uint8_t *menuIndex, uint8_t itemCount, uint8_t selectedItem)
+uint8_t displayMenu (const char **menuItems, int32_t myThread, uint8_t *menuIndex, uint8_t itemCount, uint8_t selectedItem)
 {
   uint8_t retVal = -1;
   uint8_t cnt = 0;
@@ -971,7 +972,7 @@ uint8_t displayMenu (const char **menuItems, uint8_t *menuIndex, uint8_t itemCou
     if (n == selectedItem) newSelection = cnt;
     cnt++;
   }
-  retVal = displayMenu ((const char **)newItems, cnt, newSelection);
+  retVal = displayMenu ((const char **)newItems, myThread, cnt, newSelection);
   if (retVal > 0) retVal = newIndex[retVal-1];
   return (retVal);
 }
@@ -980,7 +981,7 @@ uint8_t displayMenu (const char **menuItems, uint8_t *menuIndex, uint8_t itemCou
 //
 // display all menu items and return result
 //
-uint8_t displayMenu (const char **menuItems, uint8_t itemCount, uint8_t selectedItem)
+uint8_t displayMenu (const char **menuItems, uint32_t myThread, uint8_t itemCount, uint8_t selectedItem)
 {
   uint8_t currentItem = selectedItem;
   uint8_t displayLine;
@@ -1004,6 +1005,7 @@ uint8_t displayMenu (const char **menuItems, uint8_t itemCount, uint8_t selected
     xSemaphoreGive(shmSem);
   }
   while (exitCode == 255) {
+    hwmThread(myThread);
     if (hasChanged) {
       hasChanged = false;
       if (currentItem >= (linesPerScreen-1)) {
@@ -1019,7 +1021,10 @@ uint8_t displayMenu (const char **menuItems, uint8_t itemCount, uint8_t selected
     #ifndef SERIALCTRL
     // we are here by grace of having a connection unless in config menu
     // exit if no connection
-    if (!(inConfigMenu || netConnState (1))) exitCode = 0;
+    if (!(inConfigMenu || netConnState (1))) {
+      exitCode = 0;
+      wiCliConnected = false;
+    }
     #endif
     if (exitCode != 0 && xQueueReceive(keyboardQueue, &commandKey, pdMS_TO_TICKS(10)) == pdPASS) {
       #ifdef SCREENSAVER

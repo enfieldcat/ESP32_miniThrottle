@@ -17,7 +17,7 @@
 #ifndef NODISPLAY
 #define FONT_14x16
 
-const PROGMEM uint8_t font_14x16[] = {
+static const PROGMEM uint8_t font_14x16[] = {
 0x00, // Fixed width font
 // Font information:
 //  Name: -dylex-crawl-Medium-R-Normal--14-140-75-75-C-140-ISO10646-1

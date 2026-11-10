@@ -29,12 +29,14 @@ SOFTWARE.
 #ifdef RELAYPORT
 void relayListener(void *pvParameters)
 {
+  uint32_t myThread = 0;
   static WiFiClient relayClient[MAXRELAY];
-  bool relayIsRunning = true;
   uint8_t i = 1;
   uint8_t j = 0;
+  uint8_t limit = 24;
   char relayName[16];
 
+  myThread = registerThread (pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s relayListener(NULL)\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
@@ -42,7 +44,7 @@ void relayListener(void *pvParameters)
 
   // Want only one web server thread at a time
   // if starting a new one, wait for existing ones to finish
-  while (i > 0 && j < 120) {
+  while (i > 0 && j < limit) {
     if (xSemaphoreTake(relaySvrSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
       i = relayCount;
       if (i == 0) {
@@ -51,23 +53,29 @@ void relayListener(void *pvParameters)
         }
       else j++;
       xSemaphoreGive(relaySvrSem);
-      if (j > 0) delay(1000);
+      if (i > 0 && j < limit) delay(200);
     }
-    else semFailed ("relaySvrSem", __FILE__, __LINE__);
+    else {
+      semFailed ("relaySvrSem", __FILE__, __LINE__);
+      deregisterThread (myThread);
+      vTaskDelete( NULL );
+    }
   }
-  if (j == 120) {
-    // we have waited 120 seconds for old relay server to stop, it has not
+  if (j == limit) {
+    // we have waited 10 seconds for old relay server to stop, it has not
     // therefore we will terminate this instance
     if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
       Serial.printf ("%s New instance of relay server stopped after waiting for previous one to complete\r\n", getTimeStamp());
       xSemaphoreGive(consoleSem);
     }
+    deregisterThread (myThread);
     vTaskDelete( NULL );
   }
   if (diagIsRunning && xSemaphoreTake(diagPortSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     diagEnqueue ('e', (char *) "### Starting relay service ------------------------------------------------", true);
     xSemaphoreGive(diagPortSem);
   }
+  relayIsRunning = true;
   while (remoteSys != NULL) delay (500); // wait for last process tear down to complete
   remoteSys = (relayConnection_s*) malloc (sizeof (relayConnection_s) * maxRelay);
   {
@@ -104,6 +112,7 @@ void relayListener(void *pvParameters)
     mdns_txt_item_t txtrecord[] = {{(char*)"server" ,(char*)PRODUCTNAME},{(char*)"version", (char*)VERSION}};
     mdns_service_add(NULL, "_withrottle", "_tcp", relayPort, txtrecord, 2);
     while (relayIsRunning) {
+      hwmThread(myThread);
       if (APrunning || WiFi.status() == WL_CONNECTED) {
         if (relayServer->hasClient()) {
           for(i = 0; i < maxRelay; i++) {
@@ -172,6 +181,7 @@ void relayListener(void *pvParameters)
     diagEnqueue ('e', (char *) "### Stopping relay service ------------------------------------------------", true);
     xSemaphoreGive(diagPortSem);
   }
+  deregisterThread (myThread);
   vTaskDelete( NULL );
 }
 
@@ -199,6 +209,7 @@ return (retVal);
 void relayHandler(void *pvParameters)
 {
   struct relayConnection_s *thisRelay = (struct relayConnection_s *) pvParameters;
+  uint32_t myThread = 0;
   int readState = 0;
   uint16_t inPtr = 0;
   uint8_t  oneIPoneClient = nvs_get_int ("oneIPoneClient", 1);
@@ -208,6 +219,7 @@ void relayHandler(void *pvParameters)
   bool keepAlive = true;        // indicates if relay has failed due to no packet receipt
   bool trackKeepAlive = false;  // does staus change if no keepAlive received
   
+  myThread = registerThread (pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s relayHandler(%x)\r\n", getTimeStamp(), thisRelay);
     xSemaphoreGive(consoleSem);
@@ -274,6 +286,7 @@ void relayHandler(void *pvParameters)
   }
   else {
     semFailed ("relaySvrSem", __FILE__, __LINE__);
+    deregisterThread (myThread);
     vTaskDelete( NULL );
   }
   // For WiThrottle connections, send inventory information as par of the initial headers
@@ -283,6 +296,7 @@ void relayHandler(void *pvParameters)
   
   while (keepAlive && relayConnState(thisRelay, 1) && thisRelay->active) {
     inchar = '\0';
+    hwmThread(myThread);
     while (keepAlive && relayConnState(thisRelay, 2)) {
       if (xSemaphoreTake(tcpipSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
         //inchar = thisRelay->client->read();
@@ -412,6 +426,7 @@ void relayHandler(void *pvParameters)
     xSemaphoreGive(relaySvrSem);
   }
   else semFailed ("relaySvrSem", __FILE__, __LINE__);
+  deregisterThread (myThread);
   vTaskDelete( NULL );
 }
 

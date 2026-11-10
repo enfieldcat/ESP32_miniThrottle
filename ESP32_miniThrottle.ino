@@ -54,196 +54,202 @@ DisplayILI9341_240x320x16_SPI display(SPI_RESET,{-1, SPI_CS, SPI_DC, 0, SPI_SCL,
 
 #ifdef USEWIFI
 // WiFi Server Definitions
-static WiFiClient client;                    // client to use for connection to CS
-static WiFiClient diagServerClient[MAXDIAGCONNECT];
+WiFiClient client;                    // client to use for connection to CS
+WiFiClient diagServerClient[MAXDIAGCONNECT];
 #endif
 #ifdef SERIALCTRL
-static HardwareSerial serial_dev(1);  // serial port to use when connection directly to DCC-Ex
+HardwareSerial serial_dev(1);  // serial port to use when connection directly to DCC-Ex
 #endif
-static SemaphoreHandle_t nvsSem       = xSemaphoreCreateMutex();  // only one thread to access nvs at a time
-static SemaphoreHandle_t serialSem    = xSemaphoreCreateMutex();  // only one thread to access serial to dcc-ex at a time
-static SemaphoreHandle_t consoleSem   = xSemaphoreCreateMutex();  // only aalow one message to be written console at a time
-static SemaphoreHandle_t velociSem    = xSemaphoreCreateMutex();  // used for velocity / direction changes table lock of locomotives
-static SemaphoreHandle_t functionSem  = xSemaphoreCreateMutex();  // used for setting functions - table lock of all functions
-static SemaphoreHandle_t turnoutSem   = xSemaphoreCreateMutex();  // used for setting turnouts  - table lock of all turnouts
-static SemaphoreHandle_t routeSem     = xSemaphoreCreateMutex();  // used for setting routes    - table lock of all routes
+SemaphoreHandle_t nvsSem       = xSemaphoreCreateMutex();  // only one thread to access nvs at a time
+SemaphoreHandle_t serialSem    = xSemaphoreCreateMutex();  // only one thread to access serial to dcc-ex at a time
+SemaphoreHandle_t consoleSem   = xSemaphoreCreateMutex();  // only aalow one message to be written console at a time
+SemaphoreHandle_t velociSem    = xSemaphoreCreateMutex();  // used for velocity / direction changes table lock of locomotives
+SemaphoreHandle_t functionSem  = xSemaphoreCreateMutex();  // used for setting functions - table lock of all functions
+SemaphoreHandle_t turnoutSem   = xSemaphoreCreateMutex();  // used for setting turnouts  - table lock of all turnouts
+SemaphoreHandle_t routeSem     = xSemaphoreCreateMutex();  // used for setting routes    - table lock of all routes
+SemaphoreHandle_t shmSem       = xSemaphoreCreateMutex();  // shared memory for used for moved blocks of data between tasks/threads
+SemaphoreHandle_t sharedVarSem = xSemaphoreCreateMutex();  // shared memory user for things such as wifi status check
 // Normal TCP/IP operations work OK in single threaded environment, but benefits from semaphore protection in multi-threaded envs
 // This does lead to kludges to keep operations such as available() outside if or while logic to maintain runtime stability.
-static SemaphoreHandle_t tcpipSem     = xSemaphoreCreateMutex();
-static SemaphoreHandle_t fastClockSem = xSemaphoreCreateMutex();  // for sending/receiving/displaying fc messages
-static SemaphoreHandle_t shmSem       = xSemaphoreCreateMutex();  // shared memory for used for moved blocks of data between tasks/threads
+SemaphoreHandle_t tcpipSem     = xSemaphoreCreateMutex();
+SemaphoreHandle_t fastClockSem = xSemaphoreCreateMutex();  // for sending/receiving/displaying fc messages
 #ifdef USEWIFI
-static SemaphoreHandle_t diagPortSem  = xSemaphoreCreateMutex();  // try to only enqueue one message at a time
-static SemaphoreHandle_t rescanSem    = xSemaphoreCreateMutex();  // only one scan of wifi networks at any time
+SemaphoreHandle_t diagPortSem  = xSemaphoreCreateMutex();  // try to only enqueue one message at a time
+SemaphoreHandle_t rescanSem    = xSemaphoreCreateMutex();  // only one scan of wifi networks at any time
+SemaphoreHandle_t staBgStartSem= xSemaphoreCreateMutex();  // only one background start of STA networks at any time
 #endif
-static SemaphoreHandle_t procSem      = xSemaphoreCreateMutex();  // Process control Semaphore
+SemaphoreHandle_t procSem      = xSemaphoreCreateMutex();  // Process control Semaphore
 #ifdef WEBLIFETIME
-static SemaphoreHandle_t webServerSem = xSemaphoreCreateMutex();  // used by different web server threads
+SemaphoreHandle_t webServerSem = xSemaphoreCreateMutex();  // used by different web server threads
 #endif
 #ifdef BACKLIGHTPIN
-static SemaphoreHandle_t screenSvrSem = xSemaphoreCreateMutex();  // used to coordinate screen/menu blanking
+SemaphoreHandle_t screenSvrSem = xSemaphoreCreateMutex();  // used to coordinate screen/menu blanking
 #endif
 #ifdef RELAYPORT
-static SemaphoreHandle_t relaySvrSem  = xSemaphoreCreateMutex();  // used by various relay threads to coordinate memory/dcc-ex access
+SemaphoreHandle_t relaySvrSem  = xSemaphoreCreateMutex();  // used by various relay threads to coordinate memory/dcc-ex access
 #endif
 #ifdef OTAUPDATE
 #ifndef NOHTTPCLIENT
-static SemaphoreHandle_t otaSem       = xSemaphoreCreateMutex();  // used to ensure only one ota activity at a time
-static HTTPClient *otaHttp            = new HTTPClient();         // Client used for update
+SemaphoreHandle_t otaSem       = xSemaphoreCreateMutex();  // used to ensure only one ota activity at a time
+HTTPClient *otaHttp            = new HTTPClient();         // Client used for update
 #endif
 #endif
-static QueueHandle_t cvQueue          = xQueueCreate (2,  sizeof(int16_t));  // Queue for querying CV Values
-static QueueHandle_t keyboardQueue    = xQueueCreate (3,  sizeof(char));     // Queue for keyboard type of events
-static QueueHandle_t keyReleaseQueue  = xQueueCreate (3,  sizeof(char));     // Queue for keyboard release type of events
-static QueueHandle_t locoUpdateQueue  = xQueueCreate (3,  sizeof(char));     // Queue for signaling change required to loco driving display
-static QueueHandle_t dccAckQueue      = xQueueCreate (10, sizeof(uint8_t));  // Queue for dcc updates, avoid flooding of WiFi
-static QueueHandle_t dccLocoRefQueue  = xQueueCreate (10, sizeof(uint8_t));  // Queue for dcc locomotive speed and direction changes
-static QueueHandle_t dccTurnoutQueue  = xQueueCreate (10, sizeof(uint8_t));  // Queue for dcc turnout data
-static QueueHandle_t dccRouteQueue    = xQueueCreate (10, sizeof(uint8_t));  // Queue for dcc route data
-static QueueHandle_t dccOffsetQueue   = xQueueCreate (10, sizeof(uint8_t));  // Queue for dcc array offsets for setup of data
+QueueHandle_t cvQueue          = xQueueCreate (2,  sizeof(int16_t));  // Queue for querying CV Values
+QueueHandle_t keyboardQueue    = xQueueCreate (3,  sizeof(char));     // Queue for keyboard type of events
+QueueHandle_t keyReleaseQueue  = xQueueCreate (3,  sizeof(char));     // Queue for keyboard release type of events
+QueueHandle_t locoUpdateQueue  = xQueueCreate (3,  sizeof(char));     // Queue for signaling change required to loco driving display
+QueueHandle_t dccAckQueue      = xQueueCreate (10, sizeof(uint8_t));  // Queue for dcc updates, avoid flooding of WiFi
+QueueHandle_t dccLocoRefQueue  = xQueueCreate (10, sizeof(uint8_t));  // Queue for dcc locomotive speed and direction changes
+QueueHandle_t dccTurnoutQueue  = xQueueCreate (10, sizeof(uint8_t));  // Queue for dcc turnout data
+QueueHandle_t dccRouteQueue    = xQueueCreate (10, sizeof(uint8_t));  // Queue for dcc route data
+QueueHandle_t dccOffsetQueue   = xQueueCreate (10, sizeof(uint8_t));  // Queue for dcc array offsets for setup of data
 #ifdef USEWIFI
-static QueueHandle_t diagQueue        = xQueueCreate (256, sizeof(char));    // diagnostic data queue.
+QueueHandle_t diagQueue        = xQueueCreate (256, sizeof(char));    // diagnostic data queue.
 #endif
-static struct locomotive_s   *locoRoster   = (struct locomotive_s*) malloc (sizeof(struct locomotive_s) * MAXCONSISTSIZE);
-static struct turnoutState_s *turnoutState = NULL;  // table of turnout states
-static struct turnout_s      *turnoutList  = NULL;  // table of turnouts
-static struct routeState_s   *routeState   = NULL;  // table of route states
-static struct route_s        *routeList    = NULL;  // table of routes
-static char *sharedMemory = NULL;     // inter process communication shared memory buffer
-const char *baseMenu[]  = { "Locomotives", "Turnouts", "Routes", "Track Power", "CV Programming", "Configuration" };
+struct sysProcTable_s *sysProcTable = (struct sysProcTable_s*) malloc (sizeof(struct sysProcTable_s) * MAXSYSPROCS); // Table of threads
+struct locomotive_s   *locoRoster   = (struct locomotive_s*) malloc (sizeof(struct locomotive_s) * MAXCONSISTSIZE);
+struct turnoutState_s *turnoutState = NULL;  // table of turnout states
+struct turnout_s      *turnoutList  = NULL;  // table of turnouts
+struct routeState_s   *routeState   = NULL;  // table of route states
+struct route_s        *routeList    = NULL;  // table of routes
+char *sharedMemory = NULL;     // inter process communication shared memory buffer
+static const char *baseMenu[]  = { "Locomotives", "Turnouts", "Routes", "Track Power", "CV Programming", "Configuration" };
 #ifdef BACKLIGHTPIN
 #ifdef SCREENSAVER
-static uint64_t screenActTime  = 0;   // time stamp of last user activity
-static uint64_t blankingTime   = 0;   // min time prior to blanking
+uint64_t screenActTime  = 0;   // time stamp of last user activity
+uint64_t blankingTime   = 0;   // min time prior to blanking
 #endif
-static uint16_t backlightValue = 200; // backlight brightness 0-255
+uint16_t backlightValue = 200; // backlight brightness 0-255
 #endif
 #ifndef NODISPLAY
-static int screenWidth      = 0;      // screen geometry in pixels
-static int screenHeight     = 0;
+int screenWidth      = 0;      // screen geometry in pixels
+int screenHeight     = 0;
 #endif
-static int keepAliveTime    = 10;     // WiThrottle keepalive time
+int keepAliveTime    = 10;     // WiThrottle keepalive time
 #ifdef BRAKEPRESPIN
-static int brakePres        = 0;      // brake pressure register
+int brakePres        = 0;      // brake pressure register
 #endif
-static uint32_t fc_time = 36;         // in jmri mode we can receive fast clock, in relay mode we can send it, 36s past midnight => not updated
-static uint32_t flash_size = 0;
-static float sharedRegister[REGISTERCOUNT];
-static uint32_t defaultLatchVal     = 0;  // bit map of which functions latch
-static uint32_t defaultLeadVal      = 0;  // bit map of which functions are for lead loco only
-const  uint16_t routeDelay[]        = {0, 500, 1000, 2000, 3000, 4000}; // selectable delay times when setting route in DCCEX mode
-static uint16_t numberOfNetworks    = 0;  // count of networks detected in scan of networks
-static uint16_t initialLoco         = 3;  // lead loco register for in-throttle consists
-static uint16_t *dccExNumList       = NULL;// List of numeric IDs returned by DCC-Ex when querying Ex-Rail
-static uint8_t dccExNumListSize     = 0;  // size of the above array
-static uint8_t locomotiveCount      = 0;  // count of defined locomotives
-static uint8_t turnoutCount         = 0;  // count of defined turnouts
-static uint8_t turnoutStateCount    = 0;  // count of defined turnout states
-static uint8_t routeCount           = 0;  // count of defined routes
-static uint8_t routeStateCount      = 0;  // count of defined route states
-static uint8_t lastMainMenuOption   = 0;  // track last selected option in main menu
-static uint8_t lastLocoMenuOption   = 0;  // track last selected option in locomotive menu
-static uint8_t lastSwitchMenuOption = 0;  // track last selected option in switch/turnout menu
-static uint8_t lastRouteMenuOption  = 0;  // track last selected option in route menu
-static uint8_t debuglevel           = DEBUGLEVEL;
-static uint8_t charsPerLine;              // using selected font the number chars across display
-static uint8_t linesPerScreen;            // using selected font the number lines on display
-static uint8_t debounceTime = DEBOUNCEMS; // debounce time to allow on mechanical (electric) switches
-static uint8_t cmdProtocol  = UNDEFINED;  // protocol to use when running this unit
-static uint8_t nextThrottle = 'A';        // use as throttle "number" in WiThrottle protocol
-static uint8_t screenRotate = 0;          // local display orientation
-static uint8_t dccPowerFunc = DCCPOWER;   // variant of power on to use for DCC power on
-static uint8_t coreCount    = 2;          // cpu core count, used for some diagnostics
-static uint8_t inventoryLoco = LOCALINV;  // default to local inventory for locos
-static uint8_t inventoryTurn = LOCALINV;  // default tp local inventory for turnouts
-static uint8_t inventoryRout = LOCALINV;  // default to local inventory for routes / automations
+uint32_t fc_time = 36;         // in jmri mode we can receive fast clock, in relay mode we can send it, 36s past midnight => not updated
+uint32_t flash_size = 0;
+float sharedRegister[REGISTERCOUNT];
+uint32_t defaultLatchVal     = 0;  // bit map of which functions latch
+uint32_t defaultLeadVal      = 0;  // bit map of which functions are for lead loco only
+uint32_t nextSysProcID       = 0;  // Thread ID - sequential
+static const uint16_t routeDelay[]        = {0, 500, 1000, 2000, 3000, 4000}; // selectable delay times when setting route in DCCEX mode
+uint16_t numberOfNetworks    = 0;  // count of networks detected in scan of networks
+uint16_t initialLoco         = 3;  // lead loco register for in-throttle consists
+uint16_t *dccExNumList       = NULL;// List of numeric IDs returned by DCC-Ex when querying Ex-Rail
+uint8_t dccExNumListSize     = 0;  // size of the above array
+uint8_t locomotiveCount      = 0;  // count of defined locomotives
+uint8_t turnoutCount         = 0;  // count of defined turnouts
+uint8_t turnoutStateCount    = 0;  // count of defined turnout states
+uint8_t routeCount           = 0;  // count of defined routes
+uint8_t routeStateCount      = 0;  // count of defined route states
+uint8_t lastMainMenuOption   = 0;  // track last selected option in main menu
+uint8_t lastLocoMenuOption   = 0;  // track last selected option in locomotive menu
+uint8_t lastSwitchMenuOption = 0;  // track last selected option in switch/turnout menu
+uint8_t lastRouteMenuOption  = 0;  // track last selected option in route menu
+uint8_t debuglevel           = DEBUGLEVEL;
+uint8_t charsPerLine;              // using selected font the number chars across display
+uint8_t linesPerScreen;            // using selected font the number lines on display
+uint8_t debounceTime = DEBOUNCEMS; // debounce time to allow on mechanical (electric) switches
+uint8_t cmdProtocol  = UNDEFINED;  // protocol to use when running this unit
+uint8_t nextThrottle = 'A';        // use as throttle "number" in WiThrottle protocol
+uint8_t screenRotate = 0;          // local display orientation
+uint8_t dccPowerFunc = DCCPOWER;   // variant of power on to use for DCC power on
+uint8_t coreCount    = 2;          // cpu core count, used for some diagnostics
+uint8_t inventoryLoco = LOCALINV;  // default to local inventory for locos
+uint8_t inventoryTurn = LOCALINV;  // default tp local inventory for turnouts
+uint8_t inventoryRout = LOCALINV;  // default to local inventory for routes / automations
 #ifdef RELAYPORT
-static WiFiServer *relayServer;                  // the relay server wifi service
-struct relayConnection_s *remoteSys = NULL;      // table of connected clients and assoc states
-static uint64_t maxRelayTimeOut = ((KEEPALIVETIMEOUT * 2) + 1 ) * uS_TO_S_FACTOR;
-static uint32_t localinPkts     = 0;             // packet count over serial connection
-static uint32_t localoutPkts    = 0;             // packet count over serial connection
-static uint16_t relayPort       = RELAYPORT;     // tcp/ip relay listening port number
-static uint8_t maxRelay         = MAXRELAY;      // max number of relay clients
-static uint8_t relayMode        = WITHROTRELAY;  // protocol to relay
-static uint8_t relayCount       = 0;
-static uint8_t relayClientCount = 0;
-static uint8_t maxRelayCount    = 0;             // high water mark
+WiFiServer *relayServer;                  // the relay server wifi service
+relayConnection_s *remoteSys = NULL;      // table of connected clients and assoc states
+uint64_t maxRelayTimeOut = ((KEEPALIVETIMEOUT * 2) + 1 ) * uS_TO_S_FACTOR;
+uint32_t localinPkts     = 0;             // packet count over serial connection
+uint32_t localoutPkts    = 0;             // packet count over serial connection
+uint16_t relayPort       = RELAYPORT;     // tcp/ip relay listening port number
+uint8_t maxRelay         = MAXRELAY;      // max number of relay clients
+uint8_t relayMode        = WITHROTRELAY;  // protocol to relay
+uint8_t relayCount       = 0;
+uint8_t relayClientCount = 0;
+uint8_t maxRelayCount    = 0;             // high water mark
 // When relaying we can also supply fast clock time
-static float fc_multiplier      = 0.00;          // multiplier of elapsed real time to scale time
-static bool fc_restart          = false;         // restart fast clock service?
-static bool startRelay          = true;          // restart relay service?
-static uint8_t defaultWifiMode  = WIFIBOTH;      // default wifi mode
-#else
-static uint8_t defaultWifiMode  = WIFIBOTH;      // default wifi mode - Optionally change to WIFISTA as non-relay default
+float fc_multiplier      = 0.00;          // multiplier of elapsed real time to scale time
+bool fc_restart          = false;         // restart fast clock service?
+bool startRelay          = true;          // restart relay service?
+bool relayIsRunning      = false;         // terminate running relay service
 #endif
+uint8_t defaultWifiMode  = WIFIBOTH;      // default wifi mode - Optionally change to WIFISTA as non-relay default
 #ifndef SERIALCTRL
-static uint64_t maxKeepAliveTO  = 0;             // by default ignore keep alive replies
+uint64_t maxKeepAliveTO  = 0;             // by default ignore keep alive replies
 #endif
 #ifdef WEBLIFETIME
-static WiFiServer *webServer;                    // the web server wifi service
-static uint16_t webPort         = WEBPORT;       // tcp/ip web server port
-static int8_t webServerCount    = 0;             // sever serial number
-static int8_t webClientCount    = 0;             // count of open connection
-static int8_t maxWebClientCount = 0;             // high water mark
-static char webCredential[64] = { "" };          // http basic auth string
-static bool webIsRunning      = true;            // running state, used to set termination on inactivity
-static bool startWeb          = true;            // restart web server
+WiFiServer *webServer;                    // the web server wifi service
+uint16_t webPort         = WEBPORT;       // tcp/ip web server port
+int8_t webServerCount    = 0;             // sever serial number
+int8_t webClientCount    = 0;             // count of open connection
+int8_t maxWebClientCount = 0;             // high water mark
+char webCredential[64] = { "" };          // http basic auth string
+bool webIsRunning      = true;            // running state, used to set termination on inactivity
+bool startWeb          = true;            // restart web server
 #endif
-static char ssid[SSIDLENGTH];            // SSID connected to in STA mode
-static char tname[SSIDLENGTH];           // name of this throttle/relay
-static char remServerType[10] = { "" };  // eg: JMRI
-static char remServerDesc[64] = { "" };  // eg: JMRI My whizzbang server v 1.0.4
-static char remServerNode[32] = { "" };  // eg: 192.168.6.1
-static char lastMessage[40]   = { "" };  // eg: JMRI: address 'L23' not allowed as Long
-static char dccLCD[4][21];               // DCC-Ex LCD messages
-static char diagMonitorMode   = ' ';     // mode of diag monitor
-static bool configHasChanged  = false;
-static bool showPackets       = false;   // debug setting: [no]showpackets
-static bool showNextPacket    = false;   // Show next packet - used for sendcmd responses
-static bool showKeepAlive     = false;   // debug setting: [no]showkeepalive
-static bool showKeypad        = false;   // debug setting: [no]showkeypad
-static bool showWebHeaders    = false;   // debug setting: [no]showweb
-static bool trackPower        = false;   // track power status on/off
-static bool refreshDisplay    = true;    // display requires refresh in loco driving mode
-static bool drivingLoco       = false;   // Are we driving anything
-static bool initialDataSent   = false;   // Has a request been sent to CS for initial data
-static bool bidirectionalMode = false;   // Are we running in bidirectional mode?
-static bool menuMode          = false;   // in menu mode - screen savable mode, differrent keypad maps
-static bool funcChange        = true;    // in locomotive driving mode, have functions changed?
-static bool speedChange       = false;   // in locomotive driving mode, has speed changed?
-static bool netReceiveOK      = false;
-static bool diagReceiveOK     = false;   // flag to ensure only one cpy is running
-static bool usePSRAM          = false;   // Should we use PSRAM
-static bool useUTCtimestamp   = false;   // Has UTC time been set successfully
+char ssid[SSIDLENGTH];            // SSID connected to in STA mode
+char tname[SSIDLENGTH];           // name of this throttle/relay
+char remServerType[10] = { "" };  // eg: JMRI
+char remServerDesc[64] = { "" };  // eg: JMRI My whizzbang server v 1.0.4
+char remServerNode[32] = { "" };  // eg: 192.168.6.1
+char lastMessage[40]   = { "" };  // eg: JMRI: address 'L23' not allowed as Long
+char dccLCD[4][21];               // DCC-Ex LCD messages
+char diagMonitorMode   = ' ';     // mode of diag monitor
+bool configHasChanged  = false;
+bool showPackets       = false;   // debug setting: [no]showpackets
+bool showNextPacket    = false;   // Show next packet - used for sendcmd responses
+bool showKeepAlive     = false;   // debug setting: [no]showkeepalive
+bool showKeypad        = false;   // debug setting: [no]showkeypad
+bool showWebHeaders    = false;   // debug setting: [no]showweb
+bool trackPower        = false;   // track power status on/off
+bool refreshDisplay    = true;    // display requires refresh in loco driving mode
+bool drivingLoco       = false;   // Are we driving anything
+bool initialDataSent   = false;   // Has a request been sent to CS for initial data
+bool bidirectionalMode = false;   // Are we running in bidirectional mode?
+bool menuMode          = false;   // in menu mode - screen savable mode, differrent keypad maps
+bool funcChange        = true;    // in locomotive driving mode, have functions changed?
+bool speedChange       = false;   // in locomotive driving mode, has speed changed?
+bool netReceiveOK      = false;
+bool diagReceiveOK     = false;   // flag to ensure only one cpy is running
+bool usePSRAM          = false;   // Should we use PSRAM
+bool useUTCtimestamp   = false;   // Has UTC time been set successfully
 #ifdef USEWIFI
-static bool diagIsRunning     = false;   // run state indicator
-static bool obsessive         = false;   // obsessive connectivity checks
+bool wifiNeedsReconnect = true;   // wWiFi disconnect status
+bool diagIsRunning     = false;   // run state indicator
+bool obsessive         = false;   // obsessive connectivity checks
+bool keepaliveRunning  = false;   // Is the keep alive control running
+bool APrunning         = false;   // are we running as an access point?
+bool wiCliConnected    = false;   // manage our own wifi client connected state
 #endif
-static bool APrunning         = false;   // are we running as an access point?
-static bool wiCliConnected    = false;   // manage our own wifi client connected state
-static bool inConfigMenu      = false;   // in config menu flag - config menu can run without server connection
-static bool resetKeepAliveInd = false;   // is the keep alive timer reset if other oackets are sent?
+bool inConfigMenu      = false;   // in config menu flag - config menu can run without server connection
+bool resetKeepAliveInd = false;   // is the keep alive timer reset if other oackets are sent?
 #ifdef USEWIFI
-static WiFiServer *diagServer = NULL;    // the diagnostic server wifi service
+WiFiServer *diagServer = NULL;    // the diagnostic server wifi service
+WiFiEntry nvsNetworks[WIFINETS];  // array of known networks and credentials
 #endif
 #ifdef POTTHROTPIN
-static bool enablePot         = true;    // potentiometer enable/disable while driving
+bool enablePot         = true;    // potentiometer enable/disable while driving
 #endif
 #ifdef SCREENSAVER
-static bool inScreenSaver     = false;   // Has backlight been turned off?
+ bool inScreenSaver     = false;   // Has backlight been turned off?
 #endif
 // Automation related
-static struct procTable_s    procTable[PROCTABLESIZE];
-static struct dccSensor_s    dccSensorTable[DCCSENSORCNT];	
-static struct localpin_s     localPinTable[LOCALPINCNT];
-static int8_t ledChannel     = 0;
+struct procTable_s    procTable[PROCTABLESIZE];
+struct dccSensor_s    dccSensorTable[DCCSENSORCNT];	
+struct localpin_s     localPinTable[LOCALPINCNT];
+int8_t ledChannel     = 0;
 #ifdef FILESUPPORT
-static fs::File writeFile;
-static bool writingFile       = false;
-const  char* rootCACertificate= NULL;
+fs::File writeFile;
+bool writingFile       = false;
+char* rootCACertificate= NULL;
 #ifdef CERTFILE
-const  char* defaultCertificate = \
+static const  char* const defaultCertificate = \
 "-----BEGIN CERTIFICATE-----\n" \
 "MIIFFjCCAv6gAwIBAgIRAJErCErPDBinU/bWLiWnX1owDQYJKoZIhvcNAQELBQAw\n" \
 "TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh\n" \
@@ -276,7 +282,7 @@ const  char* defaultCertificate = \
 "-----END CERTIFICATE-----\n" ;
 #endif  //  CERTFILE
 #ifdef WEBLIFETIME
-const unsigned char favIcon[] = {0x00,0x00,0x01,0x00,0x01,0x00,0x10,0x10,0x10,0x00,0x01,0x00,0x04,0x00,0x28,0x01,
+static const unsigned char favIcon[] = {0x00,0x00,0x01,0x00,0x01,0x00,0x10,0x10,0x10,0x00,0x01,0x00,0x04,0x00,0x28,0x01,
                         0x00,0x00,0x16,0x00,0x00,0x00,0x28,0x00,0x00,0x00,0x10,0x00,0x00,0x00,0x20,0x00,
                         0x00,0x00,0x01,0x00,0x04,0x00,0x00,0x00,0x00,0x00,0x80,0x00,0x00,0x00,0x00,0x00,
                         0x00,0x00,0x00,0x00,0x00,0x00,0x10,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x17,0xa6,
@@ -296,7 +302,7 @@ const unsigned char favIcon[] = {0x00,0x00,0x01,0x00,0x01,0x00,0x10,0x10,0x10,0x
                         0x00,0x00,0xdd,0xd8,0x00,0x00,0x1d,0xd8,0x00,0x00,0xdd,0xdf,0x00,0x00,0xdd,0x8f,
                         0x00,0x00,0xdd,0x80,0x00,0x00,0xdd,0x8f,0x00,0x00,0xdd,0xff,0x00,0x00,0xdd,0xf8,
                         0x00,0x00,0x8c,0x00,0x00,0x00,0x8f,0xf8,0x00,0x00,0x8f,0xff,0x00,0x00};
-const char *cssTemplate = {"* { font-family: system-ui; }\n" \
+static const char *cssTemplate = {"* { font-family: system-ui; }\n" \
 "html { text-align: left; }\n" \
 "body { max-width: 800px; margin: 5px; background-color: #FFFFEE; }\n" \
 "hr { border-top: 1px dashed blue; }\n" \
@@ -319,14 +325,14 @@ const char *cssTemplate = {"* { font-family: system-ui; }\n" \
 ".Off { background-color: #DD0000 !important; padding: 0px; border-spacing: 0px; }\n" \
 };
 #endif  //  WEBLIFETIME
-const char *sampleAuto = {"# Sample automation of power and keypad tasks\n" \
+static const char *sampleAuto = {"# Sample automation of power and keypad tasks\n" \
 "# use for repetative testing and system set up\n# Rename as /auto.run to run automatically on start.\n#\n" \
 "# delete exit line to allow rest of automation to run\nexit\n#\n" \
 "# wait for connection and power on\nwaitfor connected\nrem connected proceeding with automation.\ndelay 1000\npower on\nwaitfor trackpower\n#\n" \
 "# Now set up initial route\nroute initial\ndelay 5000\n#\n" \
 "# Do some keypad setup\nkey L\ndelay 1000\nkey U\ndelay 500\nkey U\ndelay 500\nkey U\n" \
 };
-const char *sampleConfig = {"# Sample file for adding definitions to miniThrottle\n" \
+static const char *sampleConfig = {"# Sample file for adding definitions to miniThrottle\n" \
 "#\nTypically this may be used to define a locomotive roster and turnouts for\n" \
 "# DCC-Ex or set configuration parameters which can be set at the console.\n\n" \
 "# Comment lines start with a \"#\"\n" \
@@ -362,22 +368,22 @@ const char *sampleConfig = {"# Sample file for adding definitions to miniThrottl
 "wifi 3 BrocolliSoup PepperCorns123\n" \
 "restart\n" \
 };
-const char *sampleCommand = { "# Sample file showing running of a command to start diag port\n" \
+static const char *sampleCommand = { "# Sample file showing running of a command to start diag port\n" \
 "diag\n\n" \
 };
 #endif  //  FILESUPPORT
 
-const char prevMenuOption[] = { "Prev. Menu"};
-const char *protoList[]     = { "Undefined", "WiThrottle", "DCC-Ex" };
+static const char prevMenuOption[] = { "Prev. Menu"};
+static const char *protoList[]     = { "Undefined", "WiThrottle", "DCC-Ex" };
 #ifdef RELAYPORT
-const char *relayTypeList[]  = { "None", "WiThrottle", "DCC-Ex"};
+static const char *relayTypeList[]  = { "None", "WiThrottle", "DCC-Ex"};
 #endif
 
 // selected font sizes being:
-static uint8_t selFontWidth  = 8;
-static uint8_t selFontHeight = 16;
+uint8_t selFontWidth  = 8;
+uint8_t selFontHeight = 16;
 
-const char txtWarning[] = { "Warning" };
+static const char txtWarning[] = { "Warning" };
 
 
 /*
@@ -386,25 +392,24 @@ const char txtWarning[] = { "Warning" };
  * * Load basic config
  * * Start subtasks to handle I/O
  */
-void setup()  {
+void setup()
+{
   // esp_chip_info_t chip_info;
   char commandKey = '.';
   bool cpuOK = true;
+
+  for (uint8_t n=0; n<MAXSYSPROCS; n++) sysProcTable[n].status = PROCFREE;
+  registerThread ("Init");
+
   Serial.begin(115200);
-  #ifdef STARTDELAY
-    Serial.printf ("Waiting %d seconds:", STARTDELAY);
-    for (uint8_t n=0; n<STARTDELAY; n++) {
-      Serial.printf (" #");
-      delay (1000);
-    }
-    Serial.printf (" Starting\r\n");
-  #endif
+  Serial.printf ("Starting %s %s\r\n", PRODUCTNAME, VERSION);
   for (uint8_t n=0; n<MAXCONSISTSIZE; n++) {
     strcpy (locoRoster[n].name, "Void");
     locoRoster[n].owned          = false;
     locoRoster[n].relayIdx       = 255;
     locoRoster[n].reverseConsist = false;
   }
+
   // load initial settings from Non Volatile Storage (NVS)
   nvs_init();
   nvs_get_string ("tname", tname, NAME, sizeof(tname));
@@ -653,6 +658,7 @@ void setup()  {
   dacWrite (BRAKEPRESPIN, 0);
   #endif   //  BRAKEPRESPIN
 
+
   // Check filesystem for config, cert and icon storage
   #ifdef FILESUPPORT
   Serial.printf ("%s Attaching SPIFFS filesystem.\r\n", getTimeStamp());
@@ -679,7 +685,7 @@ void setup()  {
   defaultCssFileExists(SPIFFS);
   #endif   //  WEBLIFETIME
   #endif   //  FILESUPPORT
-  // Process management for automations
+  // Process management for automations, and shared register initialisation
   for (uint8_t n=0; n<PROCTABLESIZE; n++) {
     procTable[n].id = 0;
     procTable[n].state = 11;
@@ -694,9 +700,11 @@ void setup()  {
     localPinTable[i].pinNr = 255;
     localPinTable[i].assignment = PWM + 10;
   }
+
+
   // Use tasks to process various input and output streams
   // micro controller has enough memory, that stack sizes can be generously allocated to avoid stack overflows
-  xTaskCreate(serialConsole, "serialConsole", 8192, NULL, 4, NULL);
+  xTaskCreate(serialConsole, "serialConsole", 4096, NULL, 4, NULL);
   delay (250);
   #ifdef SERIALCTRL
   if (debuglevel>0 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
@@ -720,22 +728,36 @@ void setup()  {
     }
   }
   #endif  //  SERIALCTRL
+
+
+  // If a delayed network start is required, count down to it, but allow for interaction.
   #ifdef DELAYONSTART
   {
     uint16_t delayOnStart = nvs_get_int ("delayOnStart", DELAYONSTART);
-    if (delayOnStart>120) delayOnStart = 120;
-    if (delayOnStart > 0 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-      Serial.printf ("%s Waiting %d seconds before starting network services and initialising display.\r\n", getTimeStamp(), delayOnStart);
-      Serial.printf ("%s Count down: ", getTimeStamp());
+    if (delayOnStart>120) delayOnStart = 120;   // 2 minute max wait!
+    if (delayOnStart > 0) {
+      if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+        Serial.printf ("%s Waiting %d seconds before starting network services and initialising display.\r\n", getTimeStamp(), delayOnStart);
+        Serial.printf ("%s Count down:", getTimeStamp());
+        xSemaphoreGive(consoleSem);
+      }
       for (uint8_t n=0; n<delayOnStart; n++) {
-        Serial.printf (" #");
+        if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+          Serial.printf (" #");
+          xSemaphoreGive(consoleSem);
+        }
         delay (1000);
       }
-      printf (" Starting\r\n");
-      xSemaphoreGive(consoleSem);
+      if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+        printf (" Starting\r\n");
+        xSemaphoreGive(consoleSem);
+      }
     }
   }
   #endif   // DELAYONSTART
+
+
+  // Start intrumentation bus if required
   #ifdef USE_INSTR
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s starting instrumentation bus\r\n", getTimeStamp());
@@ -745,35 +767,49 @@ void setup()  {
   delay (1000); // Arbitrary pause for bus to settle
   i2c_scan();
   #endif
+
+
+  // Start WiFi if required
   #ifdef USEWIFI
-  if (nvs_get_int ("obsessive", 0) == 1) obsessive = true;
-  else obsessive = false;
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s Starting WiFi network services\r\n", getTimeStamp());
+    Serial.printf ("%s starting WiFi Connection Services\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
   }
-  xTaskCreate(connectionManager, "connectionMgr", 6144, NULL, 4, NULL);
+  setupWiFimode();
+  // If not using serial control to connect to controller, then connect using WiFi
   #ifndef SERIALCTRL
-  // Only used if connection to controlstation is over WiFi
-  xTaskCreate(keepAlive, "keepAlive", 2048, NULL, 4, NULL);
-  #endif   //  SERIALCTRL
+  if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+    Serial.printf ("%s Starting Keepalive Manager over WiFi\r\n", getTimeStamp());
+    xSemaphoreGive(consoleSem);
+  }
+  // Only used if connection to control station is over WiFi */
+  if (nvs_get_int ("obsessive", 0) == 1) obsessive = true;
+  else obsessive = false;
+  xTaskCreate(keepAlive, "keepAlive", 4096, NULL, 4, NULL);
+  #endif   //  not SERIALCTRL
   #endif   //  USEWIFI
+
+
+  // Start Serial control if required
   #ifdef SERIALCTRL
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s Starting connection to serially connected DCC-Ex\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
   }
-  xTaskCreate(serialConnectionManager, "serialCntMgr", 6144, NULL, 4, NULL);
-  #if defined (RELAYPORT) && defined (USEWIFI)
-  // if (relayMode == WITHROTRELAY) {
-    if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-      Serial.printf ("%s Starting fast clock server\r\n", getTimeStamp());
-      xSemaphoreGive(consoleSem);
-    }
-    xTaskCreate(fastClock, "fastClock", 2048, NULL, 4, NULL);
+  xTaskCreate(serialConnectionManager, "serialCntMgr", 3092, NULL, 4, NULL);
+  // If relaying, then a fast clock may run
+  #if defined RELAYPORT && defined USEWIFI
+  if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+    Serial.printf ("%s Starting fast clock server\r\n", getTimeStamp());
+    xSemaphoreGive(consoleSem);
+  }
+  xTaskCreate(fastClock, "fastClock", 2560, NULL, 4, NULL);
   // }
   #endif  //  USEWIFI && RELAYPORT
   #endif  //  SERIALCTRL
+
+
+  // Start screen control
   #ifndef NODISPLAY
   #ifdef SCREENSAVER
   if (xSemaphoreTake(screenSvrSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
@@ -787,6 +823,9 @@ void setup()  {
   }
   else semFailed ("screenSvrSem", __FILE__, __LINE__);
   #endif   // SCREENSAVER
+
+
+  // Start keyboards and switches
   #ifdef keynone
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s No keypad defined\r\n", getTimeStamp());
@@ -797,12 +836,15 @@ void setup()  {
   #endif   // keynone
   xTaskCreate(switchMonitor, "switchMonitor", 4096, NULL, 4, NULL);
   #endif   // NODISPLAY
+
+
   // Finally check for an auto run
   #ifdef FILESUPPORT
   if(SPIFFS.exists("/auto.run")) {
     runInitialAuto();
   }
   #endif
+  hwmThread(0);
 }
 
 /*
@@ -812,29 +854,102 @@ void setup()  {
  */
 void loop()
 {
+  uint32_t myThread = 0;
   #ifndef NODISPLAY
-  uint8_t menuId = 0;
   uint8_t change = 0;
-  uint8_t answer;
-  uint8_t menuResponse[] = {1,2,3,4,5,6};
-  uint8_t menuMask = nvs_get_int("mainMenuMask", 0);
   char commandKey;
   char commandStr[2];
-  const char txtNoPower[] = { "Track power off. Turn power on to enable function." };
-  bool menuDisplayable = false;
   #endif   // NODISPLAY
+  #ifdef USEWIFI
+  bool checkSTA = false;
+  bool tmpCheck = false;
+  #endif
 
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s loop()\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
   }
+  myThread = registerThread (pcTaskGetName(NULL));
+  
+  // Check if the STA Wifi connection needs checking
+  #ifdef USEWIFI
+  // dont regularily check STA status if STA is not required
+  checkSTA = (nvs_get_int("WiFiMode", defaultWifiMode) & MODE_STA) > 0;
+  // dont regularily check STA status if all known networks are "none"
+  loadNetworksFromNVS();
+  if (checkSTA) { 
+    bool check = false;
+    for (int a=0; a<WIFINETS && !check; a++) if (strcmp (nvsNetworks[a].ssid, "none") != 0) check = true;
+    checkSTA = check;
+    if (checkSTA && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+      Serial.printf ("%s Will check STA network connectivity\r\n", getTimeStamp());
+      xSemaphoreGive(consoleSem);
+    }
+    // Register event handler for STA disconnect - but only if we are configure to run in STA mode
+    if (checkSTA) WiFi.onEvent(onWiFiDisconnected, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  }
+  #endif
+
   delay (250);
+  initialiseDisplay(myThread);
+  xTaskCreate(staBackgroundStart, "staBackGround", 4096, (void*)(intptr_t)checkSTA, 4, NULL);
+  // if (checkSTA) checkWiFiStatus();
+
+  // Normal control
+  #ifndef NODISPLAY
+  while (true) {
+    hwmThread(myThread);
+    #ifndef SERIALCTRL
+    if (!wiCliConnected) {
+      if (((!APrunning) && WiFi.status() != WL_CONNECTED || !wiCliConnected) && xQueueReceive(keyboardQueue, &commandKey, pdMS_TO_TICKS(debounceTime)) == pdPASS) {
+        mkConfigMenu(myThread);
+      }
+      if (((!APrunning) && WiFi.status() != WL_CONNECTED) || (!wiCliConnected)) {
+        displayConnectionStatus();
+      }
+    }
+    else {
+      // handling for WiFi Control
+      while (wiCliConnected) {
+    #else   // SERIALCTRL
+    // handling for Serial connection
+    if (true) {
+      while (true) { // Assume serial => always connected
+    #endif  // SERIALCTRL
+        #ifdef USEWIFI
+        #ifdef SERIALCTRL  // Serially connected - just display menu
+        displayMainMenu(myThread);
+        #else   // Wifi connected, - only display menu if connected
+        if (wiCliConnected) displayMainMenu(myThread);
+        #endif
+        #else   //  Just display menu if not using WiFi
+        displayMainMenu(myThread);
+        #endif
+        delay (debounceTime);
+      }
+    } 
+  }
+  #endif   //  NODISPLAY
+  if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+    Serial.printf ("%s Terminate loop()\r\n", getTimeStamp());
+    xSemaphoreGive(consoleSem);
+  }   //  stop thread is not required
+  deregisterThread (myThread);
+  vTaskDelete( NULL );
+}
+
+
+
+void initialiseDisplay(int32_t myThread)
+{
+  char commandKey;
+
   #ifdef NODISPLAY
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s No display device\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
   }
-  #else
+  #else  // NODISPLAY
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s Start device display (", getTimeStamp());
     #ifdef DISPLAYNAME
@@ -858,160 +973,148 @@ void loop()
   display.begin();
   setupFonts();
 
-  while (xQueueReceive(keyboardQueue, &commandKey, pdMS_TO_TICKS(debounceTime)) == pdPASS) {} // clear keyboard buffer
   // No keypad or encoder => not locally controllable, so no menu just show info
+  // loop forever - but check for wifi connectivity
   #ifndef ENCODE_UP
   #ifdef keynone
   while (true) {
+    hwmThread(myThread);
     displayInfo();
     delay (20000);     // 20 second timeout
   }
-  #endif
-  #endif
-  // Normal control
-  while (true) {
-    #ifndef SERIALCTRL
-    if (!wiCliConnected) {
-      uint8_t answer;
-      static bool stateChange   = true;
-      static bool wifiConnected = false;
-      static bool APConnected   = false;
-
-      if (((!APrunning) && WiFi.status() != WL_CONNECTED || !wiCliConnected) && xQueueReceive(keyboardQueue, &commandKey, pdMS_TO_TICKS(debounceTime)) == pdPASS) {
-        mkConfigMenu();
-        stateChange = true;
-      }
-      if (((!APrunning) && WiFi.status() != WL_CONNECTED) || (!wiCliConnected)) {
-        if (wifiConnected && WiFi.status() != WL_CONNECTED) {
-          wifiConnected = false;
-          stateChange   = true;
-        }
-        else if ((!wifiConnected) && WiFi.status() == WL_CONNECTED) {
-          wifiConnected = true;
-          stateChange   = true;
-        }
-        if (APrunning && !APConnected) { //Access-point just started?
-          APConnected = true;
-          stateChange = true;
-        }
-        if (stateChange) {  // Update display if there is something to update
-          uint8_t lineNr = 0;
-          char outData[SSIDLENGTH + 10];
-          stateChange = false;
-          display.clear();
-          displayScreenLine ("No Connection", lineNr++, true);
-          sprintf (outData, "Name: %s", tname);
-          displayScreenLine (outData, lineNr++, false);
-          if ((!APrunning) && WiFi.status() == WL_CONNECTED) {
-            if (xSemaphoreTake(tcpipSem, pdMS_TO_TICKS(TIMEOUT*10)) == pdTRUE) {
-              uint8_t waitLoop = 0;
-              while (strlen (ssid) == 0 && waitLoop++ < 100) {
-                xSemaphoreGive(tcpipSem);
-                delay (100);
-                xSemaphoreTake(tcpipSem, pdMS_TO_TICKS(TIMEOUT*10));
-              }
-              xSemaphoreGive(tcpipSem);
-            }
-            else semFailed ("tcpipSem", __FILE__, __LINE__);
-          }
-          if (APrunning || WiFi.status() == WL_CONNECTED) {
-            if (APrunning) {
-              displayScreenLine ("WiFi: AP Mode", lineNr++, false);
-            }
-            else if (WiFi.status() == WL_CONNECTED && strlen(ssid)>0) {
-              sprintf (outData, "WiFi: %s", ssid);
-              displayScreenLine (outData, lineNr++, false);
-            }
-            displayScreenLine ("Svr:  Connecting", lineNr++, false);
-          }
-          else {
-            displayScreenLine ("Wifi: Connecting", lineNr++, false);
-          }
-        }
-      }
-    }
-    else {
-      while (wiCliConnected) {
-    #else   // SERIALCTRL
-    // handling for Serial connection
-    if (true) {
-      while (true) { // Assume serial => always connected
-    #endif  // SERIALCTRL
-        // Prime the menuResponse as if it will all work
-        for (uint8_t n=0; n<sizeof(menuResponse); n++) menuResponse[n] = n+1;
-        // Find if any options are disabled due to lack of power
-        if (trackPower) {  // We have track power
-          if (turnoutCount == 0) menuResponse[1] = 200;
-          if (routeCount == 0)   menuResponse[2] = 200;
-          if (cmdProtocol == WITHROT) {
-            menuResponse[4] = 200;
-            if (lastMainMenuOption == 4) lastMainMenuOption = 0;
-          }
-        }
-        else {   // We have no track power
-          menuResponse[0] = 200;
-          if (nvs_get_int("noPwrTurnouts", 0) == 0) menuResponse[1] = 200;
-          if (nvs_get_int("noPwrTurnouts", 0) == 0) menuResponse[2] = 200;
-          menuResponse[4] = 200;
-          if (lastMainMenuOption != 3 && lastMainMenuOption != 5) lastMainMenuOption = 3;
-        }
-        // check if any menu options are disabled from configuration
-        {
-          uint8_t chkMask  = 1;
-          menuMask = nvs_get_int("mainMenuMask", 0);
-          for (uint8_t n=0; n<6; n++, chkMask <<= 1) {
-            if ((menuMask & chkMask) > 0 ) menuResponse[n] = 200; // Kill the option
-          }
-        }
-        // Check if the menu is displayable
-        menuDisplayable = false;
-        for (uint8_t n=0; n<6 && !menuDisplayable; n++) if (menuResponse[n] != 200) menuDisplayable = true;
-        if (menuDisplayable) {   // Menu is displayable
-          answer = displayMenu ((const char**)baseMenu, menuResponse, 6, lastMainMenuOption);
-          if (answer > 0) lastMainMenuOption = answer - 1;
-          switch (answer) {
-            case 1:
-              if (trackPower) mkLocoMenu ();
-              else displayTempMessage ((char*)txtWarning, (char*)txtNoPower, true);
-              break;
-            case 2:
-              if (trackPower || nvs_get_int("noPwrTurnouts", 0) == 1) mkTurnoutMenu ();
-              else displayTempMessage ((char*)txtWarning, (char*)txtNoPower, true);
-              break;
-            case 3:
-              if (trackPower || nvs_get_int("noPwrTurnouts", 0) == 1) mkRouteMenu();
-              else displayTempMessage ((char*)txtWarning, (char*)txtNoPower, true);
-              break;
-            case 4:
-              mkPowerMenu();
-              break;
-            case 5:
-              if (trackPower) mkCVMenu ();
-              else displayTempMessage ((char*)txtWarning, (char*)txtNoPower, true);
-              break;
-            case 6:
-              mkConfigMenu();
-              break;
-          }
-        }
-        else {     // Menu is not displayable - show info instead, 10 second refresh
-          displayInfo();
-          delay (10000);
-        }
-      }
-    }
-    delay (debounceTime);
-  }
-  #endif   //  NODISPLAY
-  if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s Terminate loop()\r\n", getTimeStamp());
-    xSemaphoreGive(consoleSem);
-  }   //  stop thread is not required
-  vTaskDelete( NULL );
+  #endif  // keynone
+  #endif  // ENCODE_UP
+  // Clear surplus characters in keyboard buffer
+  #ifndef keynone
+  while (xQueueReceive(keyboardQueue, &commandKey, pdMS_TO_TICKS(debounceTime)) == pdPASS) {} // clear keyboard buffer
+  #endif  // keynone
+  #endif  // NODISPLAY
 }
 
+void displayMainMenu(int32_t myThread)
+{
+  const char txtNoPower[] = { "Track power off. Turn power on to enable function." };
+  bool menuDisplayable = false;
+  uint8_t answer;
+  uint8_t menuResponse[] = {1,2,3,4,5,6};
+  uint8_t menuMask = nvs_get_int("mainMenuMask", 0);
 
-// Decode reason for last reser
+  // Prime the menuResponse as if it will all work
+  for (uint8_t n=0; n<sizeof(menuResponse); n++) menuResponse[n] = n+1;
+  // Find if any options are disabled due to lack of power
+  if (trackPower) {  // We have track power
+    if (turnoutCount == 0) menuResponse[1] = 200;
+    if (routeCount == 0)   menuResponse[2] = 200;
+    if (cmdProtocol == WITHROT) {
+      menuResponse[4] = 200;
+      if (lastMainMenuOption == 4) lastMainMenuOption = 0;
+    }
+  }
+  else {   // We have no track power
+    menuResponse[0] = 200;
+    if (nvs_get_int("noPwrTurnouts", 0) == 0) menuResponse[1] = 200;
+    if (nvs_get_int("noPwrTurnouts", 0) == 0) menuResponse[2] = 200;
+    menuResponse[4] = 200;
+    if (lastMainMenuOption != 3 && lastMainMenuOption != 5) lastMainMenuOption = 3;
+    }
+    // check if any menu options are disabled from configuration
+    {
+    uint8_t chkMask  = 1;
+    menuMask = nvs_get_int("mainMenuMask", 0);
+    for (uint8_t n=0; n<6; n++, chkMask <<= 1) {
+      if ((menuMask & chkMask) > 0 ) menuResponse[n] = 200; // Kill the option
+    }
+  }
+  // Check if the menu is displayable
+  menuDisplayable = false;
+  for (uint8_t n=0; n<6 && !menuDisplayable; n++) if (menuResponse[n] != 200) menuDisplayable = true;
+  if (menuDisplayable) {   // Menu is displayable
+    answer = displayMenu ((const char**)baseMenu, myThread, menuResponse, 6, lastMainMenuOption);
+    if (answer > 0) lastMainMenuOption = answer - 1;
+    switch (answer) {
+      case 1:
+        if (trackPower) mkLocoMenu (myThread);
+        else displayTempMessage ((char*)txtWarning, (char*)txtNoPower, true);
+        break;
+      case 2:
+        if (trackPower || nvs_get_int("noPwrTurnouts", 0) == 1) mkTurnoutMenu (myThread);
+        else displayTempMessage ((char*)txtWarning, (char*)txtNoPower, true);
+        break;
+      case 3:
+        if (trackPower || nvs_get_int("noPwrTurnouts", 0) == 1) mkRouteMenu(myThread);
+        else displayTempMessage ((char*)txtWarning, (char*)txtNoPower, true);
+        break;
+      case 4:
+        mkPowerMenu(myThread);
+        break;
+      case 5:
+        if (trackPower) mkCVMenu (myThread);
+        else displayTempMessage ((char*)txtWarning, (char*)txtNoPower, true);
+        break;
+      case 6:
+        mkConfigMenu(myThread);
+        break;
+      }
+    }
+  else {     // Menu is not displayable - show info instead, 1 second refresh
+    displayInfo(myThread);
+    delay (10000);
+  }
+}
+
+#ifndef NODISPLAY    // Only display if a DISPLAY is defined
+void displayConnectionStatus()
+{
+  static bool stateChange   = false;
+  static bool wifiConnected = false;
+  static bool APConnected   = false;
+
+  if (wifiConnected && WiFi.status() != WL_CONNECTED) {
+    wifiConnected = false;
+    stateChange   = true;
+    }
+  else if ((!wifiConnected) && WiFi.status() == WL_CONNECTED) {
+    wifiConnected = true;
+    stateChange   = true;
+    }
+  if (APrunning && !APConnected) {    //Access-point just started?
+    APConnected = true;
+    stateChange = true;
+    }
+  if (stateChange) {      // Update display if there is something to update
+    uint8_t lineNr = 0;
+    char outData[SSIDLENGTH + 10];
+    stateChange = false;
+    display.clear();
+    displayScreenLine ("No Connection", lineNr++, true);
+    sprintf (outData, "Name: %s", tname);
+    displayScreenLine (outData, lineNr++, false);
+    if (APrunning || WiFi.status() == WL_CONNECTED) {
+      if (APrunning) {
+        displayScreenLine ("WiFi: AP Mode", lineNr++, false);
+      }
+      if (WiFi.status() == WL_CONNECTED && strlen(ssid)>0) {
+        IPAddress ip = WiFi.localIP();
+        sprintf (outData, "WiFi: %s", ssid);
+        displayScreenLine (outData, lineNr++, false);
+        if (charsPerLine < 20)
+          sprintf (outData, " %u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+        else
+          sprintf (outData, "Addr: %u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+        displayScreenLine (outData, lineNr++, false);
+      }
+      displayScreenLine (" Svr: Connecting", lineNr++, false);
+      if (APrunning || WiFi.status() == WL_CONNECTED) connectServices();
+    }
+    else {
+      displayScreenLine ("Wifi: Connecting", lineNr++, false);
+    }
+  }
+}
+#endif
+
+
+// Decode reason for last reset
 void print_reset_reason(uint8_t n, RESET_REASON reason)
 {
   if (reason>0 && reason<17) {

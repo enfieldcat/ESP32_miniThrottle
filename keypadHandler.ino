@@ -33,6 +33,7 @@ void keypadMonitor(void *pvParameters)
 // Read a keypad char, and place it in a keyboard queue
 {
   (void)  pvParameters;
+  int32_t myThread = 0;
   byte rowPins[ROWCOUNT] = {MEMBR_ROWS}; //connect to the row pinouts of the keypad
   byte colPins[COLCOUNT] = {MEMBR_COLS}; //connect to the column pinouts of the keypad
   Keypad keypad = Keypad( makeKeymap(keymap), rowPins, colPins, ROWCOUNT, COLCOUNT );
@@ -40,6 +41,8 @@ void keypadMonitor(void *pvParameters)
   char lastKey = 'A';
   bool keyRelPending = false;
 
+  // myThread = registerThread ("keypadMonitor");
+  myThread = registerThread (pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s keypadHandler(NULL)\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
@@ -48,7 +51,8 @@ void keypadMonitor(void *pvParameters)
   keypad.setDebounceTime(debounceTime);
 
   while (true) {
-    char inChar = keypad.getKey();
+    hwmThread(myThread);
+    inChar = keypad.getKey();
     if (inChar != NO_KEY) {
       if (showKeypad) Serial.println (inChar);
       #ifdef USEWIFI
@@ -105,6 +109,7 @@ void keypadMonitor(void *pvParameters)
     }
     delay (debounceTime);
   }
+  deregisterThread(myThread);
   vTaskDelete( NULL );
 }
 #endif   // keynone

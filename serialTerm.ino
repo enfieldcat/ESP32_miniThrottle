@@ -172,6 +172,7 @@ void serialConsole(void *pvParameters)
 // This is the console task.
 {
   (void) pvParameters;
+  uint32_t myThread = 0;
   char* oldCommand = NULL;
   uint8_t inChar;
   uint8_t escapeMode = 0;
@@ -183,13 +184,15 @@ void serialConsole(void *pvParameters)
   static char telnetOffer[] = { 255, 251, 1, 255, 251, 3}; // will echo, will suppress go-ahead, default other settings to won't / dn't
   uint8_t histDepth=0;
 
+  myThread = registerThread (pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s serialConsole(NULL)\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
   }
  
   if (consCmdHistory == NULL) {
-    consCmdHistory = (char*) malloc (COMMAND_HISTORY);
+    if (usePSRAM) consCmdHistory = (char*) ps_malloc ( COMMAND_HISTORY * 10 );
+    else consCmdHistory = (char*) malloc (COMMAND_HISTORY);
     }
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s Console ready\r\n", getTimeStamp());
@@ -198,6 +201,7 @@ void serialConsole(void *pvParameters)
   }
   // Serial.print ("> ");
   while ( true ) {
+    hwmThread(myThread);
     if (Serial.available()) {
       inChar = Serial.read();
       if (escapeMode == 0 && (inChar==8 || inChar == 127)) {
@@ -324,6 +328,7 @@ void serialConsole(void *pvParameters)
     Serial.printf ("%s All console services stopping\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
   }
+  deregisterThread (myThread);
   vTaskDelete( NULL );
 }
 
@@ -399,6 +404,7 @@ void processSerialCmd (char *inBuffer)
   #ifdef USE_INSTR
   else if (nparam==1 && strcmp (param[0], "i2c") == 0)           i2c_scan            ();
   #endif
+  else if (nparam<=2 && strcmp (param[0], "key") == 0)           mt_key              (nparam, param);
   else if (nparam==2 && strcmp (param[0], "kill") == 0)          runAutomation::killProc(param[1]);
   #ifdef USEWIFI
   else if (nparam<=2 && strcmp (param[0], "mdns") == 0)          set_mdns            (nparam, param);
@@ -410,6 +416,7 @@ void processSerialCmd (char *inBuffer)
   else if (nparam<=2 && strcmp (param[0], "ota") == 0)           mt_ota              (nparam, param);
   #endif
   else if (nparam==1 && strcmp (param[0], "pins")  == 0)         showPinConfig       ();
+  else if (nparam==1 && strcmp (param[0], "sysprocs") == 0)      printSysProcTable   ();
   else if (nparam==1 && strcmp (param[0], "procs")  == 0)        runAutomation::listProcs ();
   #ifndef SERIALCTRL
   else if (nparam<=2 && strcmp (param[0], "protocol") == 0)      mt_set_protocol     (nparam, param);
@@ -555,6 +562,23 @@ void mt_set (int nparam, char **param)
     }
   }
 }
+
+
+void mt_key (int nparam, char **param)
+{
+  int limit = strlen(param[1]);
+
+  for (int i=1; i<nparam; i++) {
+    limit = strlen(param[i]);
+    for (int n=0; n<limit; n++) {
+      if (!drivingLoco) param[i][0]= util_menuKeySwap(param[i][0]);
+      xQueueSend (keyboardQueue, param[i], 0);
+      if (n<(limit-1)) delay (500);
+    }
+    if (i<(nparam-1)) delay(1000);
+  }
+}
+
 
 #ifdef BRAKEPRESPIN
 void mt_brake (int nparam, char **param)
@@ -2442,6 +2466,13 @@ void help(int nparam, char **param)  // show help data
       }
     }
     #endif
+    if (all || strcmp(param[1], "key")==0) {
+      Serial.println ((const char*) "key <Key-Sequence> [<Key-Sequence>]");
+      if (!summary) {
+        Serial.println ((const char*) "    Simulates key sequences from the keyboard or switches");
+        Serial.println ((const char*) "    if multiple sequences are given they are played 1 second apart.");
+      }
+    }
     if (all || strcmp(param[1], "kill")==0 || strncmp(param[1], "auto", 4)==0) {
       Serial.println ((const char*) "kill <proc-id>");
       if (!summary) {
@@ -2618,6 +2649,12 @@ void help(int nparam, char **param)  // show help data
       Serial.println ((const char*) "speedstep [<1-9>]");
       if (!summary) {
         Serial.println ((const char*) "    Set the speed change set be each throttle click");
+      }
+    }
+    if (all || strcmp(param[1], "sysprocs")==0) {
+      Serial.println ((const char*) "sysprocs");
+      if (!summary) {
+        Serial.println ((const char*) "    Lists the system processes (ie firmware processes not user defined ones)");
       }
     }
     if (all || strcmp(param[1], "timestamp")==0) {

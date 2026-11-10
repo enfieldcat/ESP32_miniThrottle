@@ -17,7 +17,7 @@
 #ifndef NODISPLAY
 #define FONT_10x20
 
-const PROGMEM uint8_t font_10x20[] = {
+static const PROGMEM uint8_t font_10x20[] = {
 0x00, // Fixed width font
 // Font information:
 //  Name: -Misc-Fixed-Medium-R-Normal--20-200-75-75-C-100-ISO8859-1

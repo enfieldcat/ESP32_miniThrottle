@@ -462,8 +462,10 @@ void getCV(int16_t cv)
  */
 void setRouteBg (void *pvParameters)
 {
+  uint32_t myThread = 0;
   uint8_t  routeNr = ((uint8_t*) pvParameters)[0];
 
+  myThread = registerThread(pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s setRouteBg(%d)\r\n", getTimeStamp(), routeNr);
     xSemaphoreGive(consoleSem);
@@ -490,6 +492,7 @@ void setRouteBg (void *pvParameters)
     Serial.printf ("%s setRouteBg(%d) called with out of range route, max = %d\r\n", getTimeStamp(), routeNr, routeCount);
     xSemaphoreGive(consoleSem);
   }
+  deregisterThread (myThread);
   vTaskDelete( NULL );
 }
 

@@ -54,6 +54,8 @@ void switchMonitor(void *pvParameters)
 // Read a control switch, and place it in a keyboard queue
 {
   (void)  pvParameters;
+  uint32_t myThread = 0;
+
   #ifndef POTTHROTPIN
   #ifndef ENCODE_UP
   #ifndef ENCODE_DN
@@ -92,6 +94,7 @@ void switchMonitor(void *pvParameters)
   uint8_t potLoopCount = 0;
   #endif
 
+  myThread = registerThread (pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s switchMonitor(NULL)\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
@@ -123,6 +126,7 @@ void switchMonitor(void *pvParameters)
     currentSetting[n] = 1;
   }
   while (true) {
+    hwmThread(myThread);
     changed = false;
     #ifdef BACKLIGHTPIN
     #ifdef BACKLIGHTREF
@@ -242,6 +246,7 @@ void switchMonitor(void *pvParameters)
     #endif
     delay(debounceTime);
   }
+  deregisterThread (myThread);
   vTaskDelete( NULL );
 }
 

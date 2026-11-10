@@ -48,7 +48,10 @@ void fastClock (void *pvParameters)
   uint8_t queueData;
   uint8_t bumpcount = 0;
   uint32_t period = 1000;
+  uint32_t myThread = 0;
 
+  // myThread = registerThread ("FastClock");
+  myThread = registerThread (pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s fastClock(NULL)\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
@@ -118,6 +121,7 @@ void fastClock (void *pvParameters)
     }
     xTimerStart (fastClockTimer, pdMS_TO_TICKS(int (60000/fc_multiplier)));
     while (true) {
+      hwmThread(myThread);
       if (fc_multiplier != 0.00) {
         if (bumpcount==0) fc_sendUpdate();
         if (xQueueReceive(fastClockQueue, &queueData, pdMS_TO_TICKS(period+1000)) != pdPASS) {
@@ -150,6 +154,7 @@ void fastClock (void *pvParameters)
     diagEnqueue ('e', (char *) "### Stopping fast clock service -------------------------------------------", true);
     xSemaphoreGive(diagPortSem);
   }
+  deregisterThread(myThread);
   vTaskDelete( NULL );
 }
 

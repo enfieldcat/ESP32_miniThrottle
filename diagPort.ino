@@ -34,7 +34,9 @@ void diagPortMonitor (void *pvParameters)
   const char paramm = 'm';
   const char paramw = 'w';
   const char paramu = 'u';
+  const char params = 's';
   int readState = 0;
+  uint32_t myThread = 0;
   uint16_t diagPort = nvs_get_int ("diagPort", 23);
   uint16_t outPtr = 0;
   uint8_t i = 1;
@@ -42,6 +44,8 @@ void diagPortMonitor (void *pvParameters)
   char outBuffer[512];
   bool quit = false;
 
+  // myThread = registerThread("DiagPortMonitor");
+  myThread = registerThread (pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s diagPortMonitor (NULL)\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
@@ -55,6 +59,7 @@ void diagPortMonitor (void *pvParameters)
         Serial.printf ("%s Diag port monitor closed (already running)\r\n", getTimeStamp());
         xSemaphoreGive(consoleSem);
       }
+      deregisterThread(myThread);
       vTaskDelete( NULL );
       return;
     }
@@ -82,6 +87,7 @@ void diagPortMonitor (void *pvParameters)
   // while (xQueueReceive(diagQueue, &inChar, pdMS_TO_TICKS(debounceTime)) == pdPASS) {} // clear the diag queue
   while (xQueueReceive(diagQueue, &inChar, 0) == pdPASS) {} // clear the diag queue
   while (diagIsRunning) {
+    hwmThread(myThread);
     if (APrunning || WiFi.status() == WL_CONNECTED) {
       if (diagServer->hasClient()) {
         for(i = 0; i < MAXDIAGCONNECT; i++){
@@ -214,6 +220,24 @@ void diagPortMonitor (void *pvParameters)
                     xTaskCreate(diagSlaveRunner, "runner_m", 4096, (void*) &paramm, 4, NULL);
                   }
                   break;
+                case 's':
+                case 'S':
+                      diagMonitorMode = 's';
+                      xSemaphoreGive(shmSem);
+                      {
+                        char message[64];
+                        diagWrite ((char*)  "----  Show Statistics  ----\r\n");
+                        sprintf (message, (char*)"Free Memory: %s%%\r\n", util_ftos ((ESP.getFreeHeap()*100.0)/ESP.getHeapSize(), 1));
+                        diagWrite (message);
+                        sprintf (message, (char*)"Min Free Memory: %s%%\r\n", util_ftos ((ESP.getMinFreeHeap()*100.0)/ESP.getHeapSize(), 1));
+                        diagWrite (message);
+                        if (ESP.getPsramSize() > 0) {
+                          sprintf (message, (char*)"Free PSRAM: %s%%\r\n", util_ftos ((ESP.getFreePsram()*100.0)/ESP.getPsramSize(), 1));
+                          diagWrite (message);
+                        }
+                        xTaskCreate(diagSlaveRunner, "runner_s", 4096, (void*) &params, 4, NULL);
+                      }
+                  break;
                 case 'w':
                 case 'W':
                   if (xSemaphoreTake(shmSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
@@ -288,6 +312,7 @@ void diagPortMonitor (void *pvParameters)
     xSemaphoreGive(shmSem);
   }
   else semFailed ("shmSem", __FILE__, __LINE__);
+  deregisterThread (myThread);
   vTaskDelete( NULL );
 }
 
@@ -296,6 +321,7 @@ void diagHelp()
 {
   diagWrite ((char*) " * k - keypad trace\r\n");
   diagWrite ((char*) " * m - memory dump\r\n");
+  diagWrite ((char*) " * s - statistics\r\n");
   #ifdef RELAYPORT
   diagWrite ((char*) " * p - show/pause packets with DCC-Ex\r\n");
   diagWrite ((char*) " * r - show/pause relayed packets with clients\r\n");
@@ -365,7 +391,10 @@ void diagSlaveRunner(void *pvParameters)
 {
   char *option = (char*) pvParameters;
   const char *param[] = {"dump"};
+  int32_t myThread = 0;
 
+  // myThread = registerThread("DiagSlaveRunner");
+  myThread = registerThread (pcTaskGetName(NULL));
   switch (option[0]){
   case 'm':
     mt_dump_data (1, param);
@@ -393,7 +422,12 @@ void diagSlaveRunner(void *pvParameters)
     break;
   #endif
   #endif
+  case 's':
+    printSysProcTable();
+    break;
   }
+  uxTaskGetStackHighWaterMark( NULL );;
+  deregisterThread(myThread);
   vTaskDelete( NULL ); 
 }
 

@@ -119,7 +119,7 @@ char* getTimeStamp()
   if (usinglocal) {
     secs  = mins % 60;
     mins  = mins / 60;
-    hours = mins / 60;
+    hours = (mins / 60) % 100;
     mins  = mins % 60;
   }
   sprintf (retVal, "%02d:%02d:%02d", hours, mins, secs);
@@ -758,7 +758,7 @@ void sampleConfigExists(fs::FS &fs)
 }
 #endif    // FILESUPPORT
 
-#if defined (WEBLIFETIME) && defined (FILESUPPORT)
+#if ( defined WEBLIFETIME ) && ( defined FILESUPPORT )
 void defaultCssFileExists(fs::FS &fs)
 {
   if(!fs.exists(CSSFILE)){
@@ -803,3 +803,84 @@ void defaultCssFileExists(fs::FS &fs)
   }
 }
 #endif  //  WEBLIFETIME
+
+
+// Thread info control
+uint32_t registerThread (char *name)
+{
+  bool searching = true;
+  uint32_t retVal = 999999;
+
+  if (xSemaphoreTake(sharedVarSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+    for (uint8_t n=0; n<MAXSYSPROCS && searching; n++) {
+      if (sysProcTable[n].status == PROCFREE) {
+        searching = false;
+        retVal    = nextSysProcID++;
+        sysProcTable[n].id         = retVal;
+        sysProcTable[n].status     = PROCRUN;
+        sysProcTable[n].memoryHWM  = uxTaskGetStackHighWaterMark(NULL);
+        sysProcTable[n].memoryInit = sysProcTable[n].memoryHWM;
+        strcpy (sysProcTable[n].start, getTimeStamp());
+        if (strlen(name)>16) {
+          strncpy (sysProcTable[n].name, name, 16);
+          sysProcTable[n].name[16] = '\0';
+        }
+        strcpy (sysProcTable[n].name, name);
+      }
+    }
+    xSemaphoreGive(sharedVarSem);
+  }
+  return (retVal);
+}
+
+void deregisterThread (uint32_t threadID)
+{
+  bool searching = true;
+
+  for (uint8_t n=0; n<MAXSYSPROCS && searching; n++) {
+    if (sysProcTable[n].id == threadID) {
+      searching = false;
+      sysProcTable[n].status = PROCFREE;
+    }
+  }
+}
+
+void hwmThread(int32_t threadID)
+{
+  bool searching = true;
+
+  for (uint8_t n=0; n<MAXSYSPROCS && searching; n++) {
+    if (sysProcTable[n].id == threadID) {
+      searching = false;
+      sysProcTable[n].memoryHWM = uxTaskGetStackHighWaterMark(NULL);
+    }
+  }
+}
+
+void printSysProcTable()
+{
+  char message[64];
+  if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+    sprintf (message, "%6s %-16s %-10s %-7s %-7s", "Thread", "Name", "Start", "MemFree", "MemUsed");
+    Serial.printf ("%s\r\n", message);
+    #ifdef USEWIFI
+    if (diagIsRunning && xSemaphoreTake(diagPortSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+      diagEnqueue ('s', (char*) message, true);
+      xSemaphoreGive(diagPortSem);
+    }
+    #endif
+    for (uint8_t n=0; n<MAXSYSPROCS; n++) {
+      if (sysProcTable[n].status == PROCRUN) {
+        sprintf (message, "%6d %-16s %-10s %7d %7d", sysProcTable[n].id, sysProcTable[n].name, sysProcTable[n].start, sysProcTable[n].memoryHWM, (sysProcTable[n].memoryInit - sysProcTable[n].memoryHWM));
+        Serial.printf ("%s\r\n", message);
+        #ifdef USEWIFI
+        if (diagIsRunning && xSemaphoreTake(diagPortSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+          diagEnqueue ('s', (char*) message, true);
+          xSemaphoreGive(diagPortSem);
+        }
+        #endif
+      }
+    }
+  xSemaphoreGive(consoleSem);
+  }
+}

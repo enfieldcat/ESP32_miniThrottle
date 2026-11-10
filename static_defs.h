@@ -88,22 +88,22 @@ SOFTWARE.
 #define ESP32C5 5
 #define ESP32C6 6
 
-/*
-#if ESPMODEL == ESP32
-#define MAXPINS 39
-#elif ESPMODEL == ESP32S3
-#define MAXPINS 48
-#elif ESPMODEL == ESP32S2
-#define MAXPINS 46
-#elif ESPMODEL == ESP32C3
-#define MAXPINS 21
-#elif ESPMODEL == ESP32C5
-#define MAXPINS 28
-#elif ESPMODEL == ESP32C6
-#define MAXPINS 23
-#endif
-*/
+#ifdef SOC_GPIO_PIN_COUNT
 #define MAXPINS SOC_GPIO_PIN_COUNT
+#elif ESPMODEL == ESP32
+#define MAXPINS 40
+#elif ESPMODEL == ESP32S3
+#define MAXPINS 49
+#elif ESPMODEL == ESP32S2
+#define MAXPINS 47
+#elif ESPMODEL == ESP32C3
+#define MAXPINS 22
+#elif ESPMODEL == ESP32C5
+#define MAXPINS 29
+#elif ESPMODEL == ESP32C6
+#define MAXPINS 24
+#endif
+
 
 // Use either WiFi or define additional pins for second serial port to connect directly to DCC-Ex (WiFi free)
 // It is expected most users will want to use miniThrottle as a WiFi device.
@@ -112,6 +112,21 @@ SOFTWARE.
 #include <WiFi.h>
 // #include <WiFiMulti.h>
 #include <ESPmDNS.h>
+// Selection Strategies
+enum WiFiSelectionStrategy {
+  SELECT_FIRST = 0,     // Connect to the first matching network encountered in scan results
+  SELECT_STRONGEST = 1, // Connect to the matching network with the highest RSSI
+  SELECT_SEQUENTIAL = 2 // Priority order: try wifissid_0 first, then wifissid_1, etc.
+};
+// Wi-Fi Mode Bitmasks
+#define MODE_STA (1 << 0) // Bit 0: 0001 (Decimal 1)
+#define MODE_AP  (1 << 1) // Bit 1: 0010 (Decimal 2)
+// Network Credential Structure
+struct WiFiEntry {
+  char ssid[33];
+  char pass[64];
+  bool isHidden; // True if configured to probe explicitly
+};
 #endif
 // Geek feature prereqs
 #ifdef SHOWPARTITIONS
@@ -312,6 +327,20 @@ struct pinVar_s {
   int8_t pinNr;
   char *pinDesc;
 };
+
+
+#define MAXSYSPROCS 25
+
+// structure for proc table for system threads
+struct sysProcTable_s {
+  uint32_t id;
+  uint32_t memoryHWM;
+  uint32_t memoryInit;
+  uint8_t  status;
+  char name[17];
+  char start[10];
+};
+
 
 /*
  * structures used by automated processes

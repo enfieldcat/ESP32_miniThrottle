@@ -30,7 +30,7 @@ SOFTWARE.
  * Seprate locomotive control from other functions
  */
 #ifndef NODISPLAY
-void locomotiveDriver()
+void locomotiveDriver(uint32_t myThread)
 {
   const char *dirString[] = {">>", "||", "<<", "??"};
   const char *trainModeString[] = {"Std", "<->"};
@@ -109,6 +109,7 @@ void locomotiveDriver()
   refreshDisplay = true;
   speedChange = true;
   while (commandChar != 'E' && locoCount > 0 && trackPower) {  // Until escaped out of driving mode
+    hwmThread(myThread);
     if (bumpCount > BUMPCOUNT) {
       uint8_t count = 0;
       for (uint8_t n = 0; n<maxLocoArray; n++) if (locoRoster[n].owned) count++;
@@ -502,7 +503,7 @@ void locomotiveDriver()
           uint8_t check = 0;
           for (uint8_t n=0; n<maxLocoArray; n++) if (locoRoster[n].owned && locoRoster[n].speed>0) check++;
           if (check == 0) {
-            if (nvs_get_int("disableCabMenu", 0) == 0) locoCount = mkCabMenu();
+            if (nvs_get_int("disableCabMenu", 0) == 0) locoCount = mkCabMenu(myThread);
             else {  //Only expect the initialLoco to be controlled if Cab  Menu is disabled
               setLocoOwnership (initialLoco, false);
               locoRoster[initialLoco].owned = false;
@@ -587,7 +588,10 @@ void locomotiveDriver()
     #ifndef SERIALCTRL
     // we are here by grace of having a connection
     // exit if no connection as that means we're controlling nothing
-    if (!netConnState (1)) locoCount = 0;
+    if (!netConnState (1)) {
+      locoCount = 0;
+      wiCliConnected = 0;
+    } 
     #endif
   }
   for (uint8_t n=0; n<maxLocoArray; n++) if (locoRoster[n].owned) {

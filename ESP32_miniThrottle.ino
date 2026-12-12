@@ -365,7 +365,7 @@ static const char *cssTemplate = {"* { font-family: system-ui; }\n" \
 ".form-row { margin-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }\n" \
 ".form-row label { font-size: 13px; font-weight: 600; }\n" \
 ".hidden { display: none !important; }\n" \
-".modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 10px; border-top: 1px dashed #00D; }\n" \
+".modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 10px; border-top: 1px dashed #00D; }\n",
 };
 /* static const char *cssTemplate = {"* { font-family: system-ui; }\n" \
 "html { text-align: left; }\n" \

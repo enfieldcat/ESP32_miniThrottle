@@ -180,6 +180,17 @@ struct WiFiEntry {
 #endif
 #include <FS.h>
 #include <SPIFFS.h>
+// Forward declarations for functions taking fs::FS& (PlatformIO cannot auto-generate these)
+void  util_listDir(fs::FS &fs, const char * dirname, uint8_t levels);
+void  util_deleteFile(fs::FS &fs, const char * path);
+char* util_loadFile(fs::FS &fs, const char* path);
+char* util_loadFile(fs::FS &fs, const char* path, int* sizeOfFile);
+void  util_readFile(fs::FS &fs, const char * path, bool replay);
+void  util_writeFile(fs::FS &fs, const char * path);
+void  getHttp2File(fs::FS &fs, char *url, char *fileName);
+void  defaultCertExists(fs::FS &fs);
+void  sampleConfigExists(fs::FS &fs);
+void  defaultCssFileExists(fs::FS &fs);
 #define WEB_BUFFER_SIZE 4098
 #define FORMAT_SPIFFS_IF_FAILED true   // format unformatted partition
 #endif

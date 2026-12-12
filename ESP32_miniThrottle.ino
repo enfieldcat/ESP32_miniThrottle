@@ -797,6 +797,12 @@ void setup()
   #endif  //  SERIALCTRL
 
 
+  // Put up a boot message while we wait. Skipped for I2C displays sharing Wire with the
+  // instrumentation bus, as starting the display first would take over the Wire pins.
+  #if defined(BOOTMESSAGE) && !defined(NODISPLAY) && !(defined(USEI2C) && defined(USE_INSTR))
+  showBootScreen();
+  #endif
+
   // If a delayed network start is required, count down to it, but allow for interaction.
   #ifdef DELAYONSTART
   {
@@ -804,7 +810,7 @@ void setup()
     if (delayOnStart>120) delayOnStart = 120;   // 2 minute max wait!
     if (delayOnStart > 0) {
       if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-        Serial.printf ("%s Waiting %d seconds before starting network services and initialising display.\r\n", getTimeStamp(), delayOnStart);
+        Serial.printf ("%s Waiting %d seconds before starting network services.\r\n", getTimeStamp(), delayOnStart);
         Serial.printf ("%s Count down:", getTimeStamp());
         xSemaphoreGive(consoleSem);
       }
@@ -1007,16 +1013,14 @@ void loop()
 
 
 
-void initialiseDisplay(int32_t myThread)
+#ifndef NODISPLAY
+// Start the display hardware once - may be called early from setup() for the boot screen
+void startDisplay()
 {
-  char commandKey;
+  static bool displayStarted = false;
 
-  #ifdef NODISPLAY
-  if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s No display device\r\n", getTimeStamp());
-    xSemaphoreGive(consoleSem);
-  }
-  #else  // NODISPLAY
+  if (displayStarted) return;
+  displayStarted = true;
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s Start device display (", getTimeStamp());
     #ifdef DISPLAYNAME
@@ -1038,7 +1042,59 @@ void initialiseDisplay(int32_t myThread)
     xSemaphoreGive(consoleSem);
   }
   display.begin();
-  setupFonts();
+  #ifdef ILI9341
+  // lcdgfx sends SWRESET with no delay, so with no HW reset pin (eg CYD) the
+  // init commands are dropped. Wake the panel and set the pixel format here.
+  delay(10);
+  display.getInterface().start();
+  display.getInterface().setDataMode(0);
+  display.getInterface().send(0x11);          // SLPOUT
+  display.getInterface().stop();
+  delay(120);
+  display.getInterface().start();
+  display.getInterface().setDataMode(0);
+  display.getInterface().send(0x3A);          // COLMOD
+  display.getInterface().setDataMode(1);
+  display.getInterface().send(0x55);          // 16-bit RGB565
+  display.getInterface().stop();
+  #ifdef CYD_INVERT
+  display.getInterface().invertMode();        // INVON - ST7789 panels on CYD boards need inversion
+  #endif
+  #endif
+}
+
+
+#ifdef BOOTMESSAGE
+// Show BOOTMESSAGE (from miniThrottle.h) while setup() waits for DELAYONSTART etc
+void showBootScreen()
+{
+  const char bootMsg[] = BOOTMESSAGE;
+  int x, y;
+
+  startDisplay();
+  setupFonts();   // font, rotation, colours and clear screen
+  x = ((int) screenWidth  - (int) ((sizeof(bootMsg)-1) * selFontWidth)) / 2;
+  y = ((int) screenHeight - (int) selFontHeight) / 2;
+  if (x < 0) x = 0;
+  if (y < 0) y = 0;
+  display.printFixed (x, y, bootMsg, STYLE_NORMAL);
+}
+#endif  // BOOTMESSAGE
+#endif  // NODISPLAY
+
+
+void initialiseDisplay(int32_t myThread)
+{
+  char commandKey;
+
+  #ifdef NODISPLAY
+  if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+    Serial.printf ("%s No display device\r\n", getTimeStamp());
+    xSemaphoreGive(consoleSem);
+  }
+  #else  // NODISPLAY
+  startDisplay();
+  setupFonts();   // calls setRotation() -> MADCTL + DISPON, clears any boot screen
 
   // No keypad or encoder => not locally controllable, so no menu just show info
   // loop forever - but check for wifi connectivity
@@ -1046,7 +1102,7 @@ void initialiseDisplay(int32_t myThread)
   #ifdef keynone
   while (true) {
     hwmThread(myThread);
-    displayInfo();
+    displayInfo(myThread);
     delay (20000);     // 20 second timeout
   }
   #endif  // keynone

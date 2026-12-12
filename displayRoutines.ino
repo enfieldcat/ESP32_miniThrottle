@@ -106,6 +106,19 @@ void setupFonts()
   display.getInterface().flipVertical (screenRotate);
   #else
   display.getInterface().setRotation (screenRotate);
+  #ifdef CYD_MIRROR
+  {
+    // lcdgfx's ILI9341 MADCTL values leave an ST7789 panel mirrored; resend with MX (0x40) flipped.
+    // Table matches lcdgfx InterfaceILI9341::setRotation(), 0x08 = its BGR bit.
+    static const uint8_t ili9341Madctl[4] = { 0b10000100, 0b11100000, 0b01010100, 0b00100000 };
+    display.getInterface().start();
+    display.getInterface().setDataMode(0);
+    display.getInterface().send(0x36);        // MADCTL
+    display.getInterface().setDataMode(1);
+    display.getInterface().send((ili9341Madctl[screenRotate & 0x03] ^ 0x40) | 0x08);
+    display.getInterface().stop();
+  }
+  #endif
   #endif
   #endif
   screenWidth    = display.width();

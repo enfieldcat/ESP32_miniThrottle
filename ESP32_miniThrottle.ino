@@ -37,6 +37,9 @@ SOFTWARE.
 #ifdef SSD1306
 DisplaySSD1306_128x64_I2C display (-1,{0, DISPLAYADDR, SCK_DISP_PIN, SDA_DISP_PIN, (uint32_t) -1});
 #endif
+#ifdef SH1106
+DisplaySH1106_128x64_I2C display (-1,{0, DISPLAYADDR, SCK_DISP_PIN, SDA_DISP_PIN, (uint32_t) -1});
+#endif
 #ifdef SSD1327
 DisplaySSD1327_128x128_I2C display (-1,{0, DISPLAYADDR, SCK_DISP_PIN, SDA_DISP_PIN, (uint32_t) -1});
 #endif

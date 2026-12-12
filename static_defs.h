@@ -137,6 +137,9 @@ struct WiFiEntry {
 #ifdef SSD1306
 #undef BACKLIGHTPIN
 #endif
+#ifdef SH1106
+#undef BACKLIGHTPIN
+#endif
 #ifdef SSD1327
 #undef BACKLIGHTPIN
 #endif

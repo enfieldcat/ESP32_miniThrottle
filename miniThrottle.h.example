@@ -308,11 +308,11 @@
 #ifdef SSD1306
 #define DISPLAYADDR  0x3c    // i2c display addr
 #define SCREENROTATE    2    // Screen can be rotated to 1 of 2 positions
-#define DISPLAYNAME "sdd1306"
+#define DISPLAYNAME "ssd1306"
 #ifndef USEI2C
 #define USEI2C
 #endif  // USEI2C
-#endif  // SDD1306
+#endif  // SSD1306
 //
 #ifdef SH1106
 #define DISPLAYADDR  0x3c    // i2c display addr
@@ -325,9 +325,9 @@
 //
 #ifdef SSD1327
 #define DISPLAYADDR  0x3c    // i2c display addr
-#define DISPLAYNAME "sdd1327"
+#define DISPLAYNAME "ssd1327"
 #ifndef USEI2C  // USEI2C
-#define USEI2C  // SDD1327
+#define USEI2C  // SSD1327
 #endif
 #endif
 //

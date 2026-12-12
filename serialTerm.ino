@@ -2133,17 +2133,45 @@ bool showPinConfig()  // Display pin out selection
     #ifdef LED_BUILTIN
     Serial.printf ("LED built in reported as: %d\r\n", LED_BUILTIN);
     #if LED_BUILTIN > MAXPINS
-    #if ESPMODEL == ESP32S3
-    Serial.printf ("LED built expected to be combo of: 48 + %d\r\n", (LED_BUILTIN - 48));
-    #elif ESPMODEL == ESP32C3
-    Serial.printf ("LED built expected to be combo of: 8 + %d\r\n", (LED_BUILTIN - 8));
-    #else
+    //#if ESPMODEL == ESP32S3
+    //Serial.printf ("LED built expected to be combo of: 48 + %d\r\n", (LED_BUILTIN - 48));
+    //#else  // not ESP32S3
+    //#if ESPMODEL == ESP32C3
+    //Serial.printf ("LED built expected to be combo of: 8 + %d\r\n", (LED_BUILTIN - 8));
+    //#endif  // ESP32C3
     #ifdef SOC_GPIO_PIN_COUNT
     Serial.printf ("LED built expected to be combo of: %d + %d\r\n", SOC_GPIO_PIN_COUNT, (LED_BUILTIN - SOC_GPIO_PIN_COUNT));
     #endif    // SOC_GPIO_PIN_COUNT
-    #endif    // ESPMODEL == ESP32S3
-    #endif    // RLEDRGB_BUILTIN > MAXPINS
+    #endif    // LED_BUILTIN > MAXPINS
     #endif    // LED_BUILTIN
+    #if ESPMODEL == ESP32S3 || ESPMODEL == ESP32
+    if (nvs_get_int ("usePSRAM", 1) > 0) {
+      #if ESPMODEL == ESP32
+      uint8_t checklist[] = {16, 17};
+      #endif
+      #if ESPMODEL == ESP32S3
+      uint8_t checklist[] = {33, 34, 35, 36, 37};
+      #endif
+      bool isUsed = true;
+      for (uint8_t n=0; n<sizeof (checklist); n++) {
+        for (uint8_t i=0; i < limit; i++) {
+          if (checklist[n]==pinVars[i].pinNr) {
+            if (isUsed) {
+              isUsed = false;
+              Serial.printf ("WARNING:\r\n");
+              #if ESPMODEL == ESP32
+              Serial.printf ("If PSRAM is enabled, PINS 16 & 17 are often used for PSRAM clock/control on WROVER modules.\r\nThis may cause unexpected reboots:\r\n");
+              #endif
+              #if ESPMODEL == ESP32S3
+              Serial.printf ("If PSRAM is enabled, and using Octal SPI PSRAM pins 33-37 may be used by PSRAM.\r\nThis may cause unexpected reboots:\r\n");
+              #endif
+            }
+          Serial.printf (" - pin %d assigned as %s\r\n", checklist[n], pinVars[i].pinDesc);
+          }
+        }
+      }
+    #endif
+    }
     xSemaphoreGive(consoleSem);
   }
   return (retVal);

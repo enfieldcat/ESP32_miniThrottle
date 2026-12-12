@@ -152,7 +152,7 @@ bool startAccessPoint() {
       xSemaphoreGive(consoleSem);
     }
     MDNS.begin(tname);
-    startNTPsync();
+    //startNTPsync();
   } else {
     APrunning = false;
     if (debuglevel>0 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
@@ -222,6 +222,7 @@ void finaliseConnectStationMode()
   #endif
 
   if ((!APrunning) && WiFi.status() == WL_CONNECTED && xSemaphoreTake(tcpipSem, pdMS_TO_TICKS(TIMEOUT*10)) == pdTRUE) {
+    MDNS.end();
     MDNS.begin(tname);
     xSemaphoreGive(tcpipSem);
   }

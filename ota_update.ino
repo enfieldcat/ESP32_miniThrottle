@@ -290,7 +290,8 @@ class ota_control {
       WiFiClient *inStream = getHttpStream(url, cert, otaHttp);
       if (inStream != NULL) {
         if (esp_ota_begin(targetPart, image_size, &targetHandle) == ESP_OK) {
-          inBuffer = (uint8_t*) malloc (WEB_BUFFER_SIZE);
+          if (usePSRAM) inBuffer = (uint8_t*) ps_malloc (WEB_BUFFER_SIZE);
+          else inBuffer = (uint8_t*) malloc (WEB_BUFFER_SIZE);
           mbedtls_sha256_init(&sha256ctx);
           #ifdef ESP_ARDUINO_VERSION_MAJOR
           #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)

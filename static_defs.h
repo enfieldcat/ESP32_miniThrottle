@@ -63,7 +63,7 @@ SOFTWARE.
 #undef VERSION
 #endif
 #define PRODUCTNAME "miniThrottle" // Branding name
-#define VERSION     "0.9"          // Version string
+#define VERSION     "0.9a"         // Version string
 
 /*
  * Model options

@@ -32,6 +32,7 @@ SOFTWARE.
 #include "miniThrottle.h"
 #include "static_defs.h"
 
+extern pinVar_s pinVars[];
 // Initialize the OLED display using i2c interface, Adjust according to display device
 // DisplaySSD1306_128x64_I2C display(-1); // or (-1,{busId, addr, scl, sda, frequency})
 #ifdef SSD1306
@@ -307,6 +308,67 @@ static const unsigned char favIcon[] = {0x00,0x00,0x01,0x00,0x01,0x00,0x10,0x10,
                         0x00,0x00,0x8c,0x00,0x00,0x00,0x8f,0xf8,0x00,0x00,0x8f,0xff,0x00,0x00};
 static const char *cssTemplate = {"* { font-family: system-ui; }\n" \
 "html { text-align: left; }\n" \
+"body { max-width: 1100px; margin: 5px; background-color: #FFE; color: #000; }\n" \
+"hr { border-top: 1px dashed blue; }\n" \
+"pre { background-color: #000; color: #8F8; font-family: monospace !important; }\n" \
+"table { border: 0; }\n" \
+"tr:nth-child(even) { background-color: #DDD; }\n" \
+"h1 { color: #00D; }\n" \
+"h2, h3, h4 { background-color: #00D; color: #FFF; }\n" \
+"th { background-color: #00D; color: #FFF; }\n" \
+"textarea { font-family: \"Lucida Console\", \"Courier New\", monospace; }\n" \
+"a:link { color: #00D !important; outline: none !important; }\n" \
+"a:visited { color: #00D !important; }\n" \
+"a:hover { background-color: #00D !important; color: #FFF !important; text-decoration: none; }\n" \
+"a:active { color: #00D !important; }\n" \
+"p { text-indent: 20px; }\n" \
+".Active, .active, .thrown, .Thrown { background-color: #CCFFCC !important; }\n" \
+".Inactive, .inactive, .closed, .Closed { background-color: #CCCCFF !important; }\n" \
+".unknown, .Unknown .Inconsistent { background-color: #FFCCCC !important; }\n" \
+".failed, .Failed { background-color: #CC0000 !important; color: #FFFFFF !important; }\n" \
+".speed, .On { background-color: #008800 !important; padding: 0px; border-spacing: 0px; }\n" \
+".space { background-color: #FFFFEE !important; padding: 0px; border-spacing: 0px; }\n" \
+".Off { background-color: #DD0000 !important; padding: 0px; border-spacing: 0px; }\n" \
+".redhead { background-color: #D00 !important; }\n" \
+".hover-target { cursor: pointer; display: inline-block; width: 51px; height: 51px; line-height: 0; }\n" \
+".popup-bubble { position: absolute; background: #442; color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 14px; pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 1000; white-space: nowrap; }\n" \
+".popup-bubble::before { content: ""; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); border-width: 6px; border-style: solid; border-color: transparent transparent #442 transparent; }\n" \
+".popup-bubble.visible { opacity: 1; transform: translateY(0); }\n" \
+".toolbar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 15px; padding: 10px 12px; background: #FFF; border: 1px solid #00D; border-radius: 6px; width: fit-content; max-width: 100%; box-sizing: border-box; }\n" \
+".toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 15px; }\n" \
+".toolbar-row + .toolbar-row { padding-top: 10px; border-top: 1px dashed #00D; }\n" \
+".control-group { display: flex; align-items: center; gap: 6px; border-right: 1px solid #CCC; padding-right: 15px; }\n" \
+".control-group:last-child { border-right: none; padding-right: 0; }\n" \
+"button, select, input[type=\"text\"] { padding: 5px 9px; font-size: 13px; border: 1px solid #888; border-radius: 4px; }\n" \
+"button { background-color: #e9ecef; cursor: pointer; font-weight: 500; }\n" \
+"button:hover { background-color: #dde2e6; }\n" \
+"button.primary, input.primary { background-color: #00D; color: #FFF; border-color: #009; }\n" \
+"button.primary:hover, input.primary:hover { background-color: #02B; }\n" \
+"button.danger, input.danger { background-color: #D00; color: #FFF; border-color: #A00; }\n" \
+"button.danger:hover, input.danger:hover { background-color: #B00; }\n" \
+".file-path-preview { font-family: monospace; font-size: 12px; color: #333; background: #f0f0e6; padding: 3px 6px; border-radius: 3px; border: 1px solid #ccc; }\n" \
+".matrix-wrapper { overflow: auto; max-width: 100%; border: 1px solid #00D; display: inline-block; background: #000; }\n" \
+"table.matrix { border-collapse: collapse; border-spacing: 0; table-layout: fixed; margin: 0; }\n" \
+"table.matrix tr, table.matrix tr:nth-child(even) { background-color: #000; }\n" \
+"table.matrix th, table.matrix td { padding: 0; margin: 0; box-sizing: border-box; text-align: center; vertical-align: middle; }\n" \
+"table.matrix th { background-color: #add8e6 !important; color: #000 !important; font-weight: bold; font-size: 13px; border: 1px solid #7fb3c8; user-select: none; }\n" \
+"table.matrix th.corner { width: 40px; height: 30px; }\n" \
+"table.matrix th.col-header { width: 51px; min-width: 51px; max-width: 51px; height: 30px; }\n" \
+"table.matrix th.row-header { width: 40px; min-width: 40px; height: 51px; min-height: 51px; max-height: 51px; }\n" \
+"table.matrix td.tile-cell { width: 51px; min-width: 51px; max-width: 51px; height: 51px; min-height: 51px; max-height: 51px; background-color: #000; cursor: pointer; position: relative; line-height: 0; border: none; }\n" \
+"table.matrix td.tile-cell:hover { outline: 2px solid #fc0; outline-offset: -2px; z-index: 2; }\n" \
+"table.matrix td.tile-cell img { width: 51px; height: 51px; display: block; border: none !important; border-radius: 0 !important; padding: 0 !important; box-shadow: none !important; }\n" \
+".modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 100; align-items: center; justify-content: center; }\n" \
+".modal-backdrop.active { display: flex; }\n" \
+".modal { background: #FFE; border: 2px solid #00D; padding: 15px; border-radius: 6px; width: 340px; box-shadow: 0 4px 20px rgba(0,0,0,0.4); }\n" \
+".modal h3 { margin: -15px -15px 15px -15px; padding: 8px 12px; border-radius: 4px 4px 0 0; font-size: 15px; }\n" \
+".form-row { margin-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }\n" \
+".form-row label { font-size: 13px; font-weight: 600; }\n" \
+".hidden { display: none !important; }\n" \
+".modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 10px; border-top: 1px dashed #00D; }\n" \
+};
+/* static const char *cssTemplate = {"* { font-family: system-ui; }\n" \
+"html { text-align: left; }\n" \
 "body { max-width: 800px; margin: 5px; background-color: #FFFFEE; }\n" \
 "hr { border-top: 1px dashed blue; }\n" \
 "pre { background-color: #000000; color: #88FF88; }\n" \
@@ -325,8 +387,8 @@ static const char *cssTemplate = {"* { font-family: system-ui; }\n" \
 ".failed, .Failed { background-color: #CC0000 !important; color: #FFFFFF !important; }\n" \
 ".speed, .On { background-color: #008800 !important; padding: 0px; border-spacing: 0px; }\n" \
 ".space { background-color: #FFFFEE !important; padding: 0px; border-spacing: 0px; }\n" \
-".Off { background-color: #DD0000 !important; padding: 0px; border-spacing: 0px; }\n",
-};
+".Off { background-color: #DD0000 !important; padding: 0px; border-spacing: 0px; }\n" \
+}; */
 #endif  //  WEBLIFETIME
 static const char *sampleAuto = {"# Sample automation of power and keypad tasks\n" \
 "# use for repetative testing and system set up\n# Rename as /auto.run to run automatically on start.\n#\n" \
@@ -520,7 +582,9 @@ void setup()
   #endif
   if (psramInit()) {
     Serial.printf("%s PSRAM initialized: %dMb\r\n", getTimeStamp(), ((int)(ESP.getPsramSize() / (1024*1024))));
-    if (nvs_get_int ("usePSRAM", 1) > 0) usePSRAM = true;
+    if (nvs_get_int ("usePSRAM", 1) > 0) {
+      usePSRAM = true;
+    }
   } else {
     Serial.printf("%s PSRAM not available\r\n", getTimeStamp());
   }
@@ -806,7 +870,7 @@ void setup()
     Serial.printf ("%s Starting fast clock server\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);
   }
-  xTaskCreate(fastClock, "fastClock", 2560, NULL, 4, NULL);
+  xTaskCreate(fastClock, "fastClock", 2660, NULL, 4, NULL);
   // }
   #endif  //  USEWIFI && RELAYPORT
   #endif  //  SERIALCTRL
@@ -835,7 +899,7 @@ void setup()
     xSemaphoreGive(consoleSem);
   }
   #else
-  xTaskCreate(keypadMonitor, "keypadMonitor", 2048, NULL, 4, NULL);
+  xTaskCreate(keypadMonitor, "keypadMonitor", 2348, NULL, 4, NULL);
   #endif   // keynone
   xTaskCreate(switchMonitor, "switchMonitor", 4096, NULL, 4, NULL);
   #endif   // NODISPLAY
@@ -904,10 +968,10 @@ void loop()
     hwmThread(myThread);
     #ifndef SERIALCTRL
     if (!wiCliConnected) {
-      if (((!APrunning) && WiFi.status() != WL_CONNECTED || !wiCliConnected) && xQueueReceive(keyboardQueue, &commandKey, pdMS_TO_TICKS(debounceTime)) == pdPASS) {
+      if ((((!APrunning) && WiFi.status() != WL_CONNECTED) || !wiCliConnected) && xQueueReceive(keyboardQueue, &commandKey, pdMS_TO_TICKS(debounceTime)) == pdPASS) {
         mkConfigMenu(myThread);
       }
-      if (((!APrunning) && WiFi.status() != WL_CONNECTED) || (!wiCliConnected)) {
+      if ((( !APrunning) && WiFi.status() != WL_CONNECTED) || !wiCliConnected) {
         displayConnectionStatus();
       }
     }

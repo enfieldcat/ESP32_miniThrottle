@@ -100,7 +100,7 @@ SOFTWARE.
     { (char*)"defaultProto",   INTEGER, WITHROT,      DCCEX,      WITHROT,       (char*)   "", (char*)"Preferred Protocol" },
     { (char*)"toOffset",       INTEGER,    1,          1000,          100,       (char*)   "", (char*)"turnout numbering starts at" },
     #ifdef RELAYPORT
-    { (char*)"maxRelay",       INTEGER,    0,      MAXRELAY,   MAXRELAY/2,       (char*)   "", (char*)"Max nodes to relay" },
+    { (char*)"maxRelay",       INTEGER,    0,      MAXRELAY,     MAXRELAY,       (char*)   "", (char*)"Max nodes to relay" },
     { (char*)"relayMode",      INTEGER,    0,             2,            1,       (char*)   "", (char*)"Relay mode" },
     { (char*)"relayPort",      INTEGER,    1,         65534,    RELAYPORT,       (char*)   "", (char*)"Relay port" },
     { (char*)"fastclock2dcc",  INTEGER,    0,             1,            0,       (char*)   "", (char*)"send fastclock to dcc-ex" },

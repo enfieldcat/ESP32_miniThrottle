@@ -317,7 +317,8 @@ void processWiThrotPacket (char *packet)
     // Roster list
     //
     else if (strncmp (packet, "RL", 2) == 0 && (locomotiveCount == 0 || drivingLoco == false)) {
-      memBlock = malloc (sizeof(struct locomotive_s) * (tokenTally + MAXCONSISTSIZE));
+      if (usePSRAM) memBlock = ps_malloc (sizeof(struct locomotive_s) * (tokenTally + MAXCONSISTSIZE));
+      else memBlock = malloc (sizeof(struct locomotive_s) * (tokenTally + MAXCONSISTSIZE));
       struct locomotive_s *locoData = (struct locomotive_s*) memBlock;
       locomotiveCount = 0;
       for (tokenPtr=0; tokenPtr<tokenTally; tokenPtr++) {
@@ -366,7 +367,8 @@ void processWiThrotPacket (char *packet)
     // eg PTT]\[Turnouts}|{Turnout]\[Closed}|{2]\[Thrown}|{4]\[Unknown}|{1]\[Failed}|{8
     //
     else if (strcmp (packet, "PTT") == 0) {
-      memBlock = malloc (sizeof(struct turnoutState_s) * (tokenTally - 1));
+      if (usePSRAM) memBlock = ps_malloc (sizeof(struct turnoutState_s) * (tokenTally - 1));
+      else memBlock = malloc (sizeof(struct turnoutState_s) * (tokenTally - 1));
       struct turnoutState_s *turnoutStateData = (struct turnoutState_s*) memBlock;
       turnoutStateCount = 0;
       for (tokenPtr=1; tokenPtr<tokenTally; tokenPtr++) {
@@ -391,7 +393,8 @@ void processWiThrotPacket (char *packet)
     // turnout list
     //
     else if (strcmp (packet, "PTL") == 0) {
-      memBlock = malloc (sizeof(struct turnout_s) * tokenTally);
+      if (usePSRAM) memBlock = ps_malloc (sizeof(struct turnout_s) * tokenTally);
+      else memBlock = malloc (sizeof(struct turnout_s) * tokenTally);
       struct turnout_s *turnoutData = (struct turnout_s*) memBlock;
       turnoutCount = 0;
       for (tokenPtr=0; tokenPtr<tokenTally; tokenPtr++) {
@@ -419,7 +422,8 @@ void processWiThrotPacket (char *packet)
     // Route states, very similar structure to turnout states
     //
     else if (strcmp (packet, "PRT") == 0) {
-      memBlock = malloc (sizeof(struct routeState_s) * (tokenTally - 1));
+      if (usePSRAM) memBlock = ps_malloc (sizeof(struct routeState_s) * (tokenTally - 1));
+      else memBlock = malloc (sizeof(struct routeState_s) * (tokenTally - 1));
       struct routeState_s *routeStateData = (struct routeState_s*) memBlock;
       routeStateCount = 0;
       for (tokenPtr=1; tokenPtr<tokenTally; tokenPtr++) {
@@ -444,7 +448,8 @@ void processWiThrotPacket (char *packet)
     // Route List
     //
     else if (strcmp (packet, "PRL") == 0) {
-      memBlock = malloc (sizeof(struct route_s) * tokenTally);
+      if (usePSRAM) memBlock = ps_malloc (sizeof(struct route_s) * tokenTally);
+      else memBlock = malloc (sizeof(struct route_s) * tokenTally);
       struct route_s *routeData = (struct route_s*) memBlock;
       routeCount = 0;
       for (tokenPtr=0; tokenPtr<tokenTally; tokenPtr++) {

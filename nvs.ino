@@ -232,8 +232,8 @@ void* nvs_extractStr (const char *nameSpace, int numEntries, int dataSize)
   int   readCnt = 0;
   int   retOffset = 0;
   int   entrySize = dataSize + 16;
-  char* retVal = (char*) malloc (numEntries * entrySize);
-  char* retPtr = retVal;
+  char* retVal = NULL;
+  char* retPtr = NULL;
   nvs_page *nsbuff = NULL;
   nvs_page *dabuff = NULL;
   esp_partition_iterator_t partIt;
@@ -245,8 +245,17 @@ void* nvs_extractStr (const char *nameSpace, int numEntries, int dataSize)
   uint8_t bitmap;
   uint8_t targetns = 0;
   
-  nsbuff = (nvs_page*) malloc (sizeof (nvs_page));
-  dabuff = (nvs_page*) malloc (sizeof (nvs_page));
+  if (usePSRAM) {
+    retVal = (char*) ps_malloc (numEntries * entrySize);
+    nsbuff = (nvs_page*) ps_malloc (sizeof (nvs_page));
+    dabuff = (nvs_page*) ps_malloc (sizeof (nvs_page));
+  }
+  else {
+    retVal = (char*) malloc (numEntries * entrySize);
+    nsbuff = (nvs_page*) malloc (sizeof (nvs_page));
+    dabuff = (nvs_page*) malloc (sizeof (nvs_page));
+  }
+  retPtr = retVal;
   if (nsbuff == NULL || dabuff == NULL) {
     if (nsbuff != NULL) free (nsbuff);
     if (dabuff != NULL) free (dabuff);
@@ -327,8 +336,14 @@ int nvs_count (const char* target, const char* type)
   uint8_t targetns = 0;
   
   for (uint8_t n=0;n<sizeof(nvs_index_ref); n++) if (strcmp(type, nvs_descrip[n]) == 0) targType = nvs_index_ref[n];
-  nsbuff = (nvs_page*) malloc (sizeof (nvs_page));
-  dabuff = (nvs_page*) malloc (sizeof (nvs_page));
+  if (usePSRAM) {
+    nsbuff = (nvs_page*) ps_malloc (sizeof (nvs_page));
+    dabuff = (nvs_page*) ps_malloc (sizeof (nvs_page));
+  }
+  else {
+    nsbuff = (nvs_page*) malloc (sizeof (nvs_page));
+    dabuff = (nvs_page*) malloc (sizeof (nvs_page));
+  }
   if (nsbuff == NULL || dabuff == NULL) {
     if (nsbuff != NULL) free (nsbuff);
     if (dabuff != NULL) free (dabuff);
@@ -406,8 +421,14 @@ void nvs_dumper(const char *target)
   nvs_page *nsbuff = NULL;
   nvs_page *dabuff = NULL;
 
-  nsbuff = (nvs_page*) malloc (sizeof (nvs_page));
-  dabuff = (nvs_page*) malloc (sizeof (nvs_page));
+  if (usePSRAM) {
+    nsbuff = (nvs_page*) ps_malloc (sizeof (nvs_page));
+    dabuff = (nvs_page*) ps_malloc (sizeof (nvs_page));
+  }
+  else {
+    nsbuff = (nvs_page*) malloc (sizeof (nvs_page));
+    dabuff = (nvs_page*) malloc (sizeof (nvs_page));
+  }
   partIt = esp_partition_find (ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, (const char*) "nvs");
   if (partIt) {
     part = esp_partition_get (partIt);

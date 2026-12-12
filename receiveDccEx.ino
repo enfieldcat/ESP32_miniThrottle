@@ -877,7 +877,7 @@ void dccPopulateLoco()
           // wait for ack
           if (xQueueReceive(dccLocoRefQueue, &reqState, pdMS_TO_TICKS(TIMEOUT)) != pdPASS) { // wait for ack
             if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-              Serial.printf ("%s Warning: No response for querying Ex-RAIL loco %d\r\n",  getTimeStamp(), locoID);
+              Serial.printf ("%s Warning: No response for querying DCC-Ex loco %d\r\n",  getTimeStamp(), locoID);
               xSemaphoreGive(consoleSem);
             }
           }
@@ -943,7 +943,7 @@ void dccPopulateTurnout()
     // wait for ack
     if (xQueueReceive(dccTurnoutQueue, &reqState, pdMS_TO_TICKS(TIMEOUT)) != pdPASS) {
       if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-        Serial.printf ("%s Warning: No response for querying Ex-RAIL turnout count\r\n",  getTimeStamp());
+        Serial.printf ("%s Warning: No response for querying DCC-Ex turnout count\r\n",  getTimeStamp());
         xSemaphoreGive(consoleSem);
       }
     }

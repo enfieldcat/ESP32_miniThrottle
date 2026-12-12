@@ -81,10 +81,10 @@ void webListener(void *pvParameters)
   delay (TIMEOUT);
 
   // Should we advertise as a service?
-  #if WEBLIFETIME == 0
+  //#if WEBLIFETIME == 0
   mdns_txt_item_t txtrecord[] = {{(const char* const)"server", (const char* const)PRODUCTNAME}, {(const char* const)"version", (const char* const)VERSION}};
   mdns_service_add(NULL, "_http", "_tcp", webPort, txtrecord, 2);
-  #endif
+  //#endif
 
   // Listen for incoming connections
   webIsRunning = true;
@@ -158,6 +158,7 @@ void webListener(void *pvParameters)
     }
   }
   // shutdown webserver
+  mdns_service_remove( "_http", "_tcp");
   webServer->close();
   webServer->stop();
   webServer->end();
@@ -405,8 +406,16 @@ void webHandler(void *pvParameters)
         if (authenticated) mkWebSysStat(myClient, keepAlive, true, content, dataSize);  // Authenticated stats page
         else mkWebError (myClient, 401, myUri, keepAlive);
         }
-      else if (strncmp (myUri, (const char* const) "/editLoco", 7) == 0) {
+      else if (strncmp (myUri, (const char* const) "/editLoco", 9) == 0) {
         if (authenticated) mkWebEditLoco(myClient, keepAlive, true, content, dataSize);  // Authenticated stats page
+        else mkWebError (myClient, 401, myUri, keepAlive);
+        }
+      else if (strncmp (myUri, (const char* const) "/editTurnout", 12) == 0) {
+        if (authenticated) mkWebEditTurnout(myClient, keepAlive, true, content, dataSize);  // Authenticated stats page
+        else mkWebError (myClient, 401, myUri, keepAlive);
+        }
+      else if (strncmp (myUri, (const char* const) "/testServo",10) == 0) {
+        if (authenticated) mkWebSetServo(myClient, keepAlive, true, content, dataSize);  // Authenticated stats page
         else mkWebError (myClient, 401, myUri, keepAlive);
         }
       else if (strncmp (myUri, (const char* const) "/edit/", 6) == 0) {                            // Edit a file
@@ -693,7 +702,7 @@ void mkWebEditor (WiFiClient *myClient, char *myUri, bool keepAlive, char *hostN
   myClient->printf ((const char* const)"<input type=\"radio\" id=\"applyStd\" name=\"applyconfig\" value=\"0\" checked=\"true\"><label for=\"applyStd\">Save and perform no further action</label><br>");
   myClient->printf ((const char* const)"<input type=\"radio\" id=\"applyConf\" name=\"applyconfig\" value=\"1\"><label for=\"applyConf\">Save and apply as configuration change</label><br>");
   myClient->printf ((const char* const)"<input type=\"radio\" id=\"applyAuto\" name=\"applyconfig\" value=\"2\"><label for=\"applyAuto\">Save and run as automation script</label><br>");
-  myClient->printf ((const char* const)"<input type=\"submit\" value=\"Save\"></form><br><p>To access file outside editor: <a href=\"http://");
+  myClient->printf ((const char* const)"<input type=\"submit\" value=\"Save\" class=\primary\"></form><br><p>To access file outside editor: <a href=\"http://");
   if (hostName == NULL) {
     myClient->printf ((const char* const)"%s.local%s\">http://%s.local%s</a></p>", tname, &myUri[5], tname, &myUri[5]);
   }
@@ -720,7 +729,7 @@ void mkWebClearTextWarning (WiFiClient *myClient, const char *parameter, const c
   myClient->printf ((const char* const)"Using the serial interface to check or update passwords is more secure.</p><p>Updating of passwords using this web interface is strongly discouraged.</p><p>Do you wish to continue?</p><form action=\"/%s\" method=\"post\">", action);
   myClient->printf ((const char* const)"<input type=\"radio\" id=\"yesnocrypt\" name=\"acceptnocrypt\" value=\"yes\"><label for=\"yesnocrypt\">Yes</label>");
   myClient->printf ((const char* const)"<input type=\"radio\" id=\"nonocrypt\" name=\"acceptnocrypt\" value=\"no\" checked=\"true\"><label for=\"nonocrypt\">No</label>");
-  myClient->printf ((const char* const)"<br><br><input type=\"submit\" value=\"Continue\"></form>");
+  myClient->printf ((const char* const)"<br><br><input type=\"submit\" value=\"Continue\" class=\danger\"></form>");
 }
 
 
@@ -792,7 +801,7 @@ void mkWebWiFi(WiFiClient *myClient, char *data, uint16_t dataSize, bool keepAli
       }
       myClient->printf ((const char* const)"</table>");
     }
-  myClient->printf ((const char* const)"<br><br><input type=\"submit\" value=\"Save\"></form></td></tr></table><hr></body></html>\r\n");
+  myClient->printf ((const char* const)"<br><br><input type=\"submit\" value=\"Save\" class=\primary\"></form></td></tr></table><hr></body></html>\r\n");
   }
 }
 
@@ -823,7 +832,7 @@ void mkWebAdmin(WiFiClient *myClient, char *data, uint16_t dataSize, bool keepAl
     myClient->printf ((const char*)"<form action=\"/save\" method=\"post\"><h2>Administrative User</h2><table><tr><td align=\"right\">");
     myClient->printf ((const char*)"Admin User Name </td><td><input type=\"text\" id=\"webuser\" name=\"webuser\" value=\"%s\" minlength=\"4\"></td></tr><tr><td align=\"right\">", webuser);
     myClient->printf ((const char*)"Password </td><td><input type=\"password\" id=\"webpass\" name=\"webpass\" value=\"%s\" minlength=\"4\"></td></tr></table>", webpass);
-    myClient->printf ((const char*)"<br><br><input type=\"submit\" value=\"Save\"></form>");
+    myClient->printf ((const char*)"<br><br><input type=\"submit\" value=\"Save\" class=\primary\"></form>");
   }
   myClient->printf ((const char*)"</td></tr></table><hr></body></html>\r\n");
 }
@@ -836,7 +845,7 @@ void mkWebAdmin(WiFiClient *myClient, char *data, uint16_t dataSize, bool keepAl
 \* --------------------------------------------------------------------------- */
 void mkWebConfig (WiFiClient *myClient, bool keepAlive)
 {
-  #if ( defined ESP32C3 ) || ( defined ESP32C6 )
+  #if (( ESPMODEL == ESP32C3 ) || ( ESPMODEL == ESP32C6 ))
   #warning "CPU has only 80 and 160 MHz options"
   uint8_t speedOpts[] = { 80, 160, 0 };
   #else
@@ -971,7 +980,7 @@ void mkWebConfig (WiFiClient *myClient, bool keepAlive)
   #endif   // NODISPLAY
   myClient->printf ((const char*)"</table>");
   #ifdef RELAYPORT
-  #if ( defined ESP32C3 ) || ( defined ESP32C6 )
+  #if ( ESPMODEL == ESP32C3 ) || ( ESPMODEL == ESP32C6 )
   if (cpuSpeed!=160) myClient->printf ((const char*)"<p><strong>NB:</strong> When relaying the fastest CPU speed (160MHz) is recommended. Current value is %d MHz.</p>", cpuSpeed);
   #else
   if (cpuSpeed!=240) myClient->printf ((const char*)"<p><strong>NB:</strong> When relaying the fastest CPU speed (240MHz) is recommended. Current value is %d MHz.</p>", cpuSpeed);
@@ -1199,7 +1208,7 @@ void mkWebConfig (WiFiClient *myClient, bool keepAlive)
   myClient->printf ((const char*)"<tr><td>Restart</td><td>");
   myClient->printf ((const char*)"<input type=\"radio\" name=\"rebootOnUpdate\" id=\"rebootOnUpdateNo\" value=\"N\"><label for=\"rebootOnUpdateNo\">No restart</label><br>");
   myClient->printf ((const char*)"<input type=\"radio\" name=\"rebootOnUpdate\" id=\"rebootOnUpdateCond\" value=\"C\" checked=\"true\"><label for=\"rebootOnUpdateCond\">Restart if updated</label><br>");
-  myClient->printf ((const char*)"<input type=\"radio\" name=\"rebootOnUpdate\" id=\"rebootOnUpdateYes\" value=\"Y\"><label for=\"rebootOnUpdateYes\">Restart unconditionally</label></td></tr></table><br><input type=\"submit\" value=\"Save\"></form>");
+  myClient->printf ((const char*)"<input type=\"radio\" name=\"rebootOnUpdate\" id=\"rebootOnUpdateYes\" value=\"Y\"><label for=\"rebootOnUpdateYes\">Restart unconditionally</label></td></tr></table><br><input type=\"submit\" value=\"Save\" class=\primary\"></form>");
   myClient->printf ((const char*)"</td></tr></table><hr></body></html>\r\n");
 }
 
@@ -1696,7 +1705,7 @@ void mkFastClock(WiFiClient *myClient, char *data, uint16_t dataSize, bool keepA
   if (send2dcc!=0) myClient->printf ((const char*) " checked=\"true\"");
   myClient->printf ((const char*) "><label for=\"yes2dcc\">Send time to DCC-EX for Ex-RAIL integration</label></td></tr>");
   myClient->printf ((const char*) "<tr><td align=\"right\">Notes</td><td>Do not use fractional multipliers if using Ex-RAIL integration<br>If relaying DCC-Ex fast clock is not sent to DCC-Ex clients</td></tr>");
-  myClient->printf ((const char*) "</table><input type=\"submit\" value=\"Set Time\"></form></td></tr></table><hr></body></html>\r\n");
+  myClient->printf ((const char*) "</table><input type=\"submit\" value=\"Set Time\" class=\primary\"></form></td></tr></table><hr></body></html>\r\n");
 }
 #endif
 
@@ -1828,7 +1837,7 @@ void mkWebFunctionMap (WiFiClient *myClient, char *postData, uint16_t dataSize, 
     myClient->printf ((const char*) "></td><td><input type=\"text\" name=\"fLabel_%d\" value=\"%s\" maxlength=\"16\">", n, functionLabelPtr[n]);
     myClient->printf ((const char*) "</td></tr>");
   }
-  myClient->printf ((const char*) "</table><br><hr><input type=\"submit\" value=\"Update\"></form>");
+  myClient->printf ((const char*) "</table><br><hr><input type=\"submit\" value=\"Update\" class=\primary\"></form>");
   myClient->printf ((const char*) "</td></tr></table><hr></body></html>\r\n");
 }
 
@@ -1911,7 +1920,7 @@ void mkWebDeviceDescript (WiFiClient *myClient)
   if (trackPower) pwrState = 1;
   myClient->printf ((const char*)"<table><tr><td>%s&nbsp;</td><td width=\"50px\" class=\"%s\">&nbsp;</td>", pwrValue[pwrState], pwrValue[pwrState]);
   if (nvs_get_int ("webPwrSwitch", 1) == 1) {
-     myClient->printf ((const char*)"<td><form action=\"/status\" method=\"post\">&nbsp;<input type=\"hidden\" name=\"op\" value=\"pwr\"><input type=\"submit\" value=\"switch\"></form></td>");
+     myClient->printf ((const char*)"<td><form action=\"/status\" method=\"post\">&nbsp;<input type=\"hidden\" name=\"op\" value=\"pwr\"><input type=\"submit\" value=\"switch\" class=\danger\"></form></td>");
   }
   myClient->printf ((const char*)"</tr></table></td></tr>");
   myClient->printf ((const char*)"<tr><td align=\"right\">Max Web Clients:</td><td>%d used of %d provisioned</td></tr>", maxWebClientCount, MAXWEBCONNECT);
@@ -2056,7 +2065,7 @@ void mkWebSysStat(WiFiClient *myClient, bool keepAlive, bool authenticated, char
     #endif
     myClient->printf ((const char*)"<th align=\"right\">Speed %%</th><th>Speed Graph</th>");
     if (cmdProtocol==DCCEX) {
-      myClient->printf ((const char*)"<th colspan=\"2\">Configure</td>");
+      myClient->printf ((const char*)"<th colspan=\"2\">Configure</th>");
     }
     myClient->printf ((const char*)"</tr>");
     for (uint8_t n=0; n<limit; n++) {
@@ -2118,8 +2127,8 @@ void mkWebSysStat(WiFiClient *myClient, bool keepAlive, bool authenticated, char
           myClient->printf ((const char*)"</td><td width=\"%dpx\" class=\"speed\"></td><td width=\"%dpx\" class=\"space\"></td></tr></table></td>", speedPercent, 100-speedPercent);
           if (cmdProtocol==DCCEX) {
             if (n<locomotiveCount && funcStringDCC == NULL) {
-              myClient->printf ((const char*)"<td><form action=\"/functions\" method=\"post\"><input type=\"hidden\" name=\"locoIdx\" value=\"%d\"><input type=\"submit\" value=\"Functions\"></form></td>", n);
-              myClient->printf ((const char*)"<td><form action=\"/editLoco\" method=\"post\"><input type=\"hidden\" name=\"locoIdx\" value=\"%d\"><input type=\"submit\" name=\"action\" value=\"Edit\"></form></td>", n);
+              myClient->printf ((const char*)"<td><form action=\"/functions\" method=\"post\"><input type=\"hidden\" name=\"locoIdx\" value=\"%d\"><input type=\"submit\" value=\"Functions\" class=\primary\"></form></td>", n);
+              myClient->printf ((const char*)"<td><form action=\"/editLoco\" method=\"post\"><input type=\"hidden\" name=\"locoIdx\" value=\"%d\"><input type=\"submit\" name=\"action\" value=\"Edit\" class=\primary\"></form></td>", n);
             }
             else myClient->printf ((const char*)"<td>&nbsp;</td>");
           }
@@ -2130,12 +2139,15 @@ void mkWebSysStat(WiFiClient *myClient, bool keepAlive, bool authenticated, char
     }
     myClient->printf ((const char*)"</table>");
     if (cmdProtocol==DCCEX) {
-      myClient->printf ((const char*)"<form action=\"/editLoco\" method=\"post\">&nbsp;<input type=\"hidden\" name=\"locoIdx\" value=\"%d\"><input type=\"submit\" name=\"action\" value=\"Add\"></form>", locomotiveCount);
+      myClient->printf ((const char*)"<form action=\"/editLoco\" method=\"post\">&nbsp;<input type=\"hidden\" name=\"locoIdx\" value=\"%d\"><input type=\"submit\" name=\"action\" value=\"Add\" class=\primary\"></form>", locomotiveCount);
     }
   }
-  if ((turnoutCount>0 && turnoutCount<255 && turnoutList!=NULL && turnoutState!=NULL)) {
+  if (cmdProtocol==DCCEX || (turnoutCount>0 && turnoutCount<255 && turnoutList!=NULL && turnoutState!=NULL)) {
     char prefix[] = {'\0','\0'};
-    myClient->printf ((const char*)"<h2>Turnouts</h2><table><tr><th>ID</th><th>Description</th><th>State</th><th>Operate</th></tr>");
+    myClient->printf ((const char*)"<h2>Turnouts</h2><table><tr><th>ID</th><th>Description</th><th>State</th><th>Operate</th>");
+    if (cmdProtocol==DCCEX) {
+      myClient->printf ((const char*)"<th>Configure</th>");
+    }    myClient->printf ("</tr>");
     for (uint8_t n=0; turnoutList!=NULL && turnoutState!=NULL && n<turnoutCount; n++) {
       tPtr = NULL;
       for (uint8_t z=0; z<turnoutStateCount && tPtr==NULL; z++) if (turnoutList[n].state == turnoutState[z].state) tPtr = turnoutState[z].name;
@@ -2149,13 +2161,22 @@ void mkWebSysStat(WiFiClient *myClient, bool keepAlive, bool authenticated, char
         xSemaphoreGive(turnoutSem);
         myClient->printf ((const char*)"<td class=\"%s\">%s</td><td>", tPtr, tPtr);
         if (noPwrTurnouts==1 || trackPower) {
-          myClient->printf ((const char*)"<form action=\"/status\" method=\"post\"><input type=\"hidden\" name=\"op\" value=\"turn\"><input type=\"hidden\" name=\"unit\" value=\"%d\"><input type=\"submit\" value=\"Change\"></form>", n);
+          myClient->printf ((const char*)"<form action=\"/status\" method=\"post\"><input type=\"hidden\" name=\"op\" value=\"turn\"><input type=\"hidden\" name=\"unit\" value=\"%d\"><input type=\"submit\" value=\"Change\" class=\primary\"></form>", n);
         }
-        myClient->printf ((const char*)"</td></tr>");
+        myClient->printf ((const char*)"</td>");
+        if (cmdProtocol==DCCEX && strncmp("DCC-Ex-", turnoutList[n].userName, 7)!=0) {
+          myClient->printf ((const char*)"<td><form action=\"/editTurnout\" method=\"post\"><input type=\"hidden\" name=\"turnoutIdx\" value=\"%d\"><input type=\"submit\" name=\"action\" value=\"Edit\" class=\primary\"></form></td>", n);
+        }
+        myClient->printf ("</tr>");
       }
       else semFailed ("turnoutSem", __FILE__, __LINE__);
     }
     myClient->printf ((const char*)"</table>");
+    if (cmdProtocol==DCCEX) {
+      myClient->printf ((const char*)"<table><tr><td><form action=\"/editTurnout\" method=\"post\"><input type=\"hidden\" name=\"turnoutIdx\" value=\"%d\"><input type=\"submit\" name=\"action\" value=\"Add\" class=\primary\"></form>", turnoutCount);
+      myClient->printf ((const char*)"</td><td>&nbsp;</td><td><form action=\"/testServo\" method=\"post\"><input type=\"submit\" name=\"action\" value=\"Servo Test\" class=\primary\"></form></td></tr></table>");
+    }
+
   }
   if (routeCount>0 && routeCount<255 && routeList!=NULL && routeState!=NULL) {
     myClient->printf ((const char*)"<h2>Routes</h2><p>Max steps per route = %d</p><table><tr><th>ID</th><th>Description</th><th>State</th><th>Operate</th></tr>", MAXRTSTEPS);
@@ -2166,7 +2187,7 @@ void mkWebSysStat(WiFiClient *myClient, bool keepAlive, bool authenticated, char
       if (xSemaphoreTake(routeSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
         myClient->printf ((const char*)"<tr><td align=\"left\">%s</td><td align=\"left\">%s</td><td class=\"%s\">%s</td><td>", routeList[n].sysName, routeList[n].userName, tPtr, tPtr);
         if (routeList[n].state == '4' && (noPwrTurnouts==1 || trackPower)) {
-          myClient->printf ((const char*)"<form action=\"/status\" method=\"post\"><input type=\"hidden\" name=\"op\" value=\"route\"><input type=\"hidden\" name=\"unit\" value=\"%d\"><input type=\"submit\" value=\"Activate\"></form>", n);
+          myClient->printf ((const char*)"<form action=\"/status\" method=\"post\"><input type=\"hidden\" name=\"op\" value=\"route\"><input type=\"hidden\" name=\"unit\" value=\"%d\"><input type=\"submit\" value=\"Activate\" class=\primary\"></form>", n);
         }
         myClient->printf ((const char*)"</td></tr>");
         xSemaphoreGive(routeSem);
@@ -2244,6 +2265,160 @@ void mkWebError(WiFiClient *myClient, uint16_t code, char* myUri, bool keepAlive
 
 /* --------------------------------------------------------------------------- *\
  *
+ * Edit Turnout definition
+ *
+\* --------------------------------------------------------------------------- */
+void mkWebEditTurnout (WiFiClient *myClient, bool keepAlive, bool authenticated, char *postData, uint16_t dataSize)
+{
+  char *turnoutName = NULL, *turnoutDef = NULL, *tempStr = NULL, *action = NULL;
+  char tempName[16] = "";
+  char dataBuffer[(NAMELENGTH*4)+1];
+  int8_t turnoutIdx = 0;
+
+  if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+    Serial.printf ("%s mkWebEditTurnout(%x, keepAlive, authenicated, %x, %d)\r\n", getTimeStamp(), myClient, postData, dataSize);
+    xSemaphoreGive(consoleSem);
+  }
+  // display headers
+  mkWebHeader(myClient, 200, 0, keepAlive);
+  mkWebHtmlHeader (myClient, "Turnout Editor", 0);
+  myClient->printf ((const char*) "<h2>Turnout Definition</h2>");
+  // If there is post data, then we probably need to operate a turn out or some other equipment
+  if (authenticated && postData!=NULL) {
+    char *resultPtr = NULL;
+    action      = webScanData (postData, "action", dataSize);
+    tempStr     = webScanData (postData, "turnoutIdx", dataSize);
+    turnoutName = webScanData (postData, "turnoutName", dataSize);
+    turnoutDef  = webScanData (postData, "turnoutDef", dataSize);
+    if (action == NULL) {
+      myClient->printf ((const char*) "<p><strong>Warning:</strong> No action specified, misformed request.</p><hr></body></html>\r\n");
+      return;
+    }
+    if (tempStr == NULL || !util_str_isa_int (tempStr)) {
+      myClient->printf ((const char*) "<p><strong>Warning:</strong> No index found, misformed request.</p><hr></body></html>\r\n");
+      return;
+    }
+    else turnoutIdx = util_str2int(tempStr);
+    if (strcmp (action, "Edit") == 0) {
+      turnoutName = turnoutList[turnoutIdx].userName;
+      nvs_get_string ("turnout", turnoutName, dataBuffer, "not found", sizeof(dataBuffer));
+      turnoutDef = dataBuffer;
+    }
+    else if ((strcmp (action, "Update") == 0) && turnoutName != NULL && turnoutDef != NULL) {
+      if (strncmp (turnoutDef, "DCC ", 4) == 0 || strncmp (turnoutDef, "SERVO ", 6) == 0 || strncmp (turnoutDef, "VPIN ", 5) == 0)
+        nvs_put_string ("turnout", turnoutName, turnoutDef);
+      else myClient->printf ((const char*) "<p><strong>Warning:</strong> First parameter must be capitalised \"DCC\", \"SERVO\" or \"VPIN\". No update made.</p>");
+    }
+    else myClient->printf ((const char*) "<p><strong>Warning:</strong> Turnout name and definition needs to contain some text. No update made.</p>");
+    if (turnoutName == NULL) {
+      turnoutName = ((const char*)"");
+    }
+    if (turnoutDef == NULL) {
+      turnoutDef = ((const char*)"");
+    }
+    if (strcmp (action, "Add") != 0 && strcmp (action, "Edit") != 0) {
+      myClient->printf ((const char*) "<p><strong>Warning:</strong> Controller needs rebooting for new or updated turnouts to become available.</p>");
+    }
+    myClient->printf ((const char*) "<form action=\"/editTurnout\" method=\"post\"><input type=\"hidden\" name=\"turnoutIdx\" value=\"%d\"><table>", turnoutIdx);
+    myClient->printf ((const char*) "<tr><td align=\"right\">Turnout Name</td><td><input type=\"text\" name=\"turnoutName\" value=\"%s\" maxlength=\"%d\" placeholder=\"e.g., OilDepot-01\"></td><td>No Spaces</td><tr>", turnoutName ,NAMELENGTH-1);
+    myClient->printf ((const char*) "<tr><td align=\"right\">Definition Text</td><td><input type=\"text\" name=\"turnoutDef\" value=\"%s\" maxlength=\"%d\" placeholder=\"e.g., VPIN 50\"></td><tr>", turnoutDef ,NAMELENGTH*4);
+    myClient->printf ((const char*) "</table><input type=\"submit\" name=\"action\" value=\"Update\" class=\"primary\"></form>");
+    myClient->printf ((const char*) "<hr><h2>Notes:</h2><ol><li>Definition text may be formed as:<ul>");
+    myClient->printf ((const char*) "<li>DCC &lt;linear-address&gt;</li><li>DCC &lt;address&gt; &lt;sub-address&gt;</li>");
+    myClient->printf ((const char*) "<li>SERVO &lt;pin&gt; &lt;thrown-position&gt; &lt;closed-posn&gt; &lt;profile&gt;</li><li>VPIN &lt;pin-number&gt;</li></ul></li>");
+    myClient->printf ((const char*) "<li>Servo positions are normally in the range 102 to 490.</li><li>Servo profile: 0=immediate, 1=0.5 secs, 2=1 sec, 3=2 secs, 4=bounce</li>");
+    myClient->printf ((const char*) "<li>No checking is performed on the definition text. You need to check it is formed correctly if it does not work or works improperly.</li></ol>");
+  }
+  myClient->printf ((const char*) "<hr></body></html>\r\n");
+}
+
+
+/* --------------------------------------------------------------------------- *\
+ *
+ * Edit Turnout definition
+ *
+\* --------------------------------------------------------------------------- */
+void mkWebSetServo (WiFiClient *myClient, bool keepAlive, bool authenticated, char *postData, uint16_t dataSize)
+{
+  const char *posDesc[] = {"0 - Immediate", "1 - Fast (0.5 Sec)", "2 - Medium (1 Sec)", "3 - Slow (2 Sec)", "4 - Bounce (Semaphores)" };
+  char *tmpStr = NULL, *action=NULL;
+  int vpin = 100;
+  int position = 100;
+  int profile = 0;
+  int tvalue = 0;
+  bool dataset = false;
+
+  if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+    Serial.printf ("%s mkWebSetServo(%x, keepAlive, authenicated, %x, %d)\r\n", getTimeStamp(), myClient, postData, dataSize);
+    xSemaphoreGive(consoleSem);
+  }
+  // display headers
+  mkWebHeader(myClient, 200, 0, keepAlive);
+  mkWebHtmlHeader (myClient, "Servo Tester", 0);
+  myClient->printf ((const char*) "<h2>Servo Configuration Tester</h2>");
+  // If there is post data, then we probably need to operate a turn out or some other equipment
+  if (authenticated && postData!=NULL) {
+    char *resultPtr = NULL;
+    action    = webScanData (postData, "action", dataSize);
+    if (action == NULL) {
+      myClient->printf ((const char*) "<p><strong>Warning:</strong> No action specified, misformed request.</p><hr></body></html>\r\n");
+    }
+  }
+  tmpStr = webScanData (postData, "vpin", dataSize);
+  if (tmpStr!=NULL) {
+    if (util_str_isa_int (tmpStr)) tvalue = util_str2int(tmpStr);
+    if (tvalue>=0 && tvalue<=1000) {
+      vpin = tvalue;
+      dataset = true;
+    } else {
+      myClient->printf ((const char*) "<p><strong>Warning: </strong>vpin should be less than 1000.</p>");
+    }
+  }
+  tmpStr = webScanData (postData, "position", dataSize);
+  if (tmpStr!=NULL) {
+    if (util_str_isa_int (tmpStr)) tvalue = util_str2int(tmpStr);
+    if (tvalue>=0 && tvalue<=1000) {
+      position = tvalue;
+      dataset = true;
+    } else {
+      myClient->printf ((const char*) "<p><strong>Warning: </strong>position should be less than 1000.</p>");
+    }
+  }
+  tmpStr = webScanData (postData, "profile", dataSize);
+  if (tmpStr!=NULL) {
+    if (util_str_isa_int (tmpStr)) tvalue = util_str2int(tmpStr);
+    if (tvalue>=0 && tvalue<=4) {
+      profile = tvalue;
+      dataset = true;
+    } else {
+      myClient->printf ((const char*) "<p><strong>Warning: </strong>profile should be less than 5.</p>");
+    }
+  }
+  if (strcmp (action, "Test")==0 && dataset) {
+    char command[40];
+    sprintf (command, "<D SERVO %d %d %d>", vpin, position, profile);
+    txPacket (command);
+  }
+  // <D SERVO vpin value [profile]> - Set servo position to value on pin vpin
+  myClient->printf ((const char*) "<p>Parameters for testing servo positioning:</p>");
+  myClient->printf ((const char*) "<form action=\"/testServo\" method=\"post\"><table>");
+  myClient->printf ((const char*) "<tr><td align=\"right\">vpin</td><td><input type=\"number\" name=\"vpin\" value=\"%d\" min=\"0\" max=\"1000\" size=\"8\"></td>", vpin);
+  myClient->printf ((const char*) "<tr><td align=\"right\">Position</td><td><input type=\"number\" name=\"position\" value=\"%d\" min=\"0\" max=\"1000\" size=\"8\"></td>", position);
+  myClient->printf ((const char*) "<tr><td align=\"right\">Profile</td><td>");
+  for (int n=0; n<=4; n++) {
+    if (n>0) myClient->printf ("<br>");
+    myClient->printf ("<input type=\"radio\" id=\"servo_%d\" name=\"profile\" value=\"%d\"", n, n);
+    if (profile==n) myClient->printf ((const char*) " checked=\"true\"");
+    myClient->printf ("><label for=\"servo_%d\">%s</label>", n, posDesc[n]);
+  }
+  myClient->printf ((const char*) "</td></tr></table><input type=\"submit\" name=\"action\" value=\"Test\" class=\primary\"></form><p><strong>Note: </strong> Position is normally in the range 102 to 490</p><hr></body></html>\r\n");
+}
+
+
+
+/* --------------------------------------------------------------------------- *\
+ *
+ * Edit Locomotive definition
  *
 \* --------------------------------------------------------------------------- */
 void mkWebEditLoco (WiFiClient *myClient, bool keepAlive, bool authenticated, char *postData, uint16_t dataSize)
@@ -2262,6 +2437,7 @@ void mkWebEditLoco (WiFiClient *myClient, bool keepAlive, bool authenticated, ch
   // display headers
   mkWebHeader(myClient, 200, 0, keepAlive);
   mkWebHtmlHeader (myClient, "Locomotive Editor", 0);
+  myClient->printf ((const char*) "<h2>Locomotive Definition</h2>");
   // If there is post data, then we probably need to operate a turn out or some other equipment
   if (authenticated && postData!=NULL) {
     char *resultPtr = NULL;
@@ -2333,11 +2509,11 @@ void mkWebEditLoco (WiFiClient *myClient, bool keepAlive, bool authenticated, ch
       myClient->printf ((const char*) "<p>Please do not add or remove locomotives while any are running.</p><form action=\"/editLoco\" method=\"post\">");
       myClient->printf ((const char*) "<input type=\"hidden\" name=\"locoIdx\" value=\"%d\"><table>", locoIdx);
       myClient->printf ((const char*) "<tr><td align=\"right\">DCC ID</td><td><input type=\"number\" name=\"locoNumber\" value=\"%d\" max=\"%d\"></td></tr>", id, 10239);
-      myClient->printf ((const char*) "<tr><td align=\"right\">Locomotive Name</td><td><input type=\"text\" name=\"locoName\" value=\"%s\" maxlength=\"%d\"></td></tr>", tLocoName, NAMELENGTH);
+      myClient->printf ((const char*) "<tr><td align=\"right\">Locomotive Name</td><td><input type=\"text\" name=\"locoName\" value=\"%s\" maxlength=\"%d\"></td></tr>", tLocoName, NAMELENGTH-1);
       if (locoIdx == locomotiveCount) {
-        myClient->printf ((const char*) "<tr><td></td><td><input type=\"submit\" name=\"action\" value=\"Create\"></td></tr>");
+        myClient->printf ((const char*) "<tr><td></td><td><input type=\"submit\" name=\"action\" value=\"Create\" class=\primary\"></td></tr>");
       } else {
-        myClient->printf ((const char*) "<tr><td></td><td><input type=\"submit\" name=\"action\" value=\"Update\">&nbsp;<input type=\"submit\" name=\"action\" value=\"Delete\"></td></tr>");
+        myClient->printf ((const char*) "<tr><td></td><td><input type=\"submit\" name=\"action\" value=\"Update\" class=\primary\">&nbsp;<input type=\"submit\" name=\"action\" value=\"Delete\"></td></tr>");
       }
       myClient->printf ((const char*) "</table></form>");
     }

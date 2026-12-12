@@ -77,7 +77,8 @@ void relayListener(void *pvParameters)
   }
   relayIsRunning = true;
   while (remoteSys != NULL) delay (500); // wait for last process tear down to complete
-  remoteSys = (relayConnection_s*) malloc (sizeof (relayConnection_s) * maxRelay);
+  if (usePSRAM) remoteSys = (relayConnection_s*) ps_malloc (sizeof (relayConnection_s) * maxRelay);
+  else remoteSys = (relayConnection_s*) malloc (sizeof (relayConnection_s) * maxRelay);
   {
     char* tptr = (char*) remoteSys;
     for (uint16_t n=0; n<(sizeof (relayConnection_s) * maxRelay); n++) tptr[n] = 0;
@@ -147,6 +148,7 @@ void relayListener(void *pvParameters)
       }
       else relayIsRunning = false;
     }
+    mdns_service_remove( "_withrottle", "_tcp");
 
     if (remoteSys!=NULL) {
       bool activeChildren = false;     // flag any active child procs as inactive

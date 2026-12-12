@@ -443,7 +443,8 @@ char* util_loadFile(fs::FS &fs, const char* path, int* sizeOfFile)
     return (retval);
   }
   fileSize = file.size() + 1;
-  retval = (char*) malloc (fileSize);
+  if (usePSRAM) retval = (char*) ps_malloc (fileSize);
+  else retval = (char*) malloc (fileSize);
   if (retval != NULL) {
     while(file.available() && ptr<fileSize){
       retval[ptr++] = file.read();
@@ -609,7 +610,8 @@ void getHttp2File (fs::FS &fs, char *url, char *fileName)
       }
     }
     else {
-      inBuffer = (uint8_t*) malloc (WEB_BUFFER_SIZE);
+      if (usePSRAM) inBuffer = (uint8_t*) ps_malloc (WEB_BUFFER_SIZE);
+      else inBuffer = (uint8_t*) malloc (WEB_BUFFER_SIZE);
       if (inBuffer!=NULL) {
         while (inLength>0) {
           inLength = inStream->read(inBuffer, WEB_BUFFER_SIZE);

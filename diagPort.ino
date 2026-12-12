@@ -44,7 +44,6 @@ void diagPortMonitor (void *pvParameters)
   char outBuffer[512];
   bool quit = false;
 
-  // myThread = registerThread("DiagPortMonitor");
   myThread = registerThread (pcTaskGetName(NULL));
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s diagPortMonitor (NULL)\r\n", getTimeStamp());
@@ -303,6 +302,7 @@ void diagPortMonitor (void *pvParameters)
     xSemaphoreGive(tcpipSem);
   }
   else semFailed ("tcpipSem", __FILE__, __LINE__);
+  mdns_service_remove( "_telnet", "_tcp");
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s Diagnostic port monitor closed (quit)\r\n", getTimeStamp());
     xSemaphoreGive(consoleSem);

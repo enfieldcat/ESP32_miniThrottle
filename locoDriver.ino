@@ -81,8 +81,14 @@ void locomotiveDriver(uint32_t myThread)
   locoRoster[initialLoco].throttleNr = nextThrottle++;
   setLocoOwnership (initialLoco, true);
   if (cmdProtocol == WITHROT) {
-    while (locoRoster[initialLoco].steal == '?') delay (100);
-    if (locoRoster[initialLoco].steal == 'Y') {
+    // wait for server to confirm (MT+ / MTS), but don't hang forever if it never answers or the link drops
+    for (uint8_t waitCount=0; locoRoster[initialLoco].steal == '?' && waitCount<50 && wiCliConnected; waitCount++) delay (100);
+    if (locoRoster[initialLoco].steal == '?') {
+      locoCount = 0;
+      locoRoster[initialLoco].throttleNr = 255;
+      displayTempMessage ((char*)txtWarning, "No response from server for loco request", true);
+    }
+    else if (locoRoster[initialLoco].steal == 'Y') {
       sprintf (displayLine, "Steal loco %s?", locoRoster[initialLoco].name);
       if (displayYesNo (displayLine)) {
         setStealLoco (initialLoco);

@@ -34,7 +34,7 @@ void receiveNetData(void *pvParameters)
   uint16_t bumpCount=0;
   char inBuffer[NETWBUFFSIZE];
   char inChar;
-  uint8_t bufferPtr = 0;
+  uint16_t bufferPtr = 0;   // must hold up to NETWBUFFSIZE (1400); uint8_t wrapped at 256 and truncated long packets like the WiThrottle roster
   uint8_t checkVar = 0;
   #ifndef SERIALCTRL
   uint8_t connChkCount = 0;

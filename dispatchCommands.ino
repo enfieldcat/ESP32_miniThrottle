@@ -302,7 +302,7 @@ void setLocoFunction (uint8_t locoIndex, uint8_t funcIndex, bool set)
 
 void setLocoOwnership(uint8_t locoIndex, bool owned)
 {
-  char commandPacket[40];
+  char commandPacket[64];
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     if (owned) Serial.printf ("%s setLocoOwnership(%d, TRUE)\r\n",  getTimeStamp(), locoIndex);
     else       Serial.printf ("%s setLocoOwnership(%d, FALSE)\r\n", getTimeStamp(), locoIndex);
@@ -315,7 +315,9 @@ void setLocoOwnership(uint8_t locoIndex, bool owned)
 
     if (owned) setVal = '+';
     if (xSemaphoreTake(velociSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-      sprintf (commandPacket, "M%c%c%c%d<;>%s", locoRoster[locoIndex].throttleNr, setVal, locoRoster[locoIndex].type, locoRoster[locoIndex].id, locoRoster[locoIndex].name);
+      // WiThrottle: acquire is "MT+S11<;>S11" (key is the address), release is "MT-S11<;>r"
+      if (owned) snprintf (commandPacket, sizeof(commandPacket), "M%c+%c%d<;>%c%d", locoRoster[locoIndex].throttleNr, locoRoster[locoIndex].type, locoRoster[locoIndex].id, locoRoster[locoIndex].type, locoRoster[locoIndex].id);
+      else       snprintf (commandPacket, sizeof(commandPacket), "M%c-%c%d<;>r",    locoRoster[locoIndex].throttleNr, locoRoster[locoIndex].type, locoRoster[locoIndex].id);
       xSemaphoreGive(velociSem);
       txPacket (commandPacket);
     }
@@ -325,7 +327,7 @@ void setLocoOwnership(uint8_t locoIndex, bool owned)
 
 void setStealLoco(uint8_t locoIndex)
 {
-  char commandPacket[40];
+  char commandPacket[64];
   if (debuglevel>2 && xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s setStealLoco(%d)\r\n", getTimeStamp(), locoIndex);
     xSemaphoreGive(consoleSem);
@@ -334,7 +336,7 @@ void setStealLoco(uint8_t locoIndex)
   if (invalidLocoIndex(locoIndex, "Steal loco")) return;
   if (cmdProtocol == WITHROT) {
     if (xSemaphoreTake(velociSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-      sprintf (commandPacket, "M%cS%c%d<;>%s", locoRoster[locoIndex].throttleNr, locoRoster[locoIndex].type, locoRoster[locoIndex].id, locoRoster[locoIndex].name);
+      snprintf (commandPacket, sizeof(commandPacket), "M%cS%c%d<;>%c%d", locoRoster[locoIndex].throttleNr, locoRoster[locoIndex].type, locoRoster[locoIndex].id, locoRoster[locoIndex].type, locoRoster[locoIndex].id);
       xSemaphoreGive(velociSem);
       txPacket (commandPacket);
     }
@@ -356,9 +358,13 @@ void setLocoSpeed (uint8_t locoIndex, int16_t speed, int8_t direction)
   if (invalidLocoIndex(locoIndex, "Set loco speed")) return;
   if (cmdProtocol == WITHROT) {
     if (xSemaphoreTake(velociSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+      const char inChar = 'S';
       sprintf (commandPacket, "M%cA%c%d<;>V%d", locoRoster[locoIndex].throttleNr, locoRoster[locoIndex].type, locoRoster[locoIndex].id, speed);
+      // JMRI does not echo speed back to the throttle that set it, so record it locally
+      locoRoster[locoIndex].speed = speed;
       xSemaphoreGive(velociSem);
       txPacket (commandPacket);
+      xQueueSend (locoUpdateQueue, &inChar, 0);
     }
     else semFailed ("velociSem", __FILE__, __LINE__);
   }
@@ -407,9 +413,13 @@ void setLocoDirection (uint8_t locoIndex, uint8_t direction)
         if (locoRoster[locoIndex].reverseConsist) {
           dirFlag = abs (dirFlag - 1);
         }
+        const char inChar = 'S';
         sprintf (commandPacket, "M%cA%c%d<;>R%d", locoRoster[locoIndex].throttleNr, locoRoster[locoIndex].type, locoRoster[locoIndex].id, dirFlag);
+        // JMRI does not echo direction back to the throttle that set it, so record it locally
+        locoRoster[locoIndex].direction = direction;
         xSemaphoreGive(velociSem);
         txPacket (commandPacket);
+        xQueueSend (locoUpdateQueue, &inChar, 0);
       }
       else semFailed ("velociSem", __FILE__, __LINE__);
     }

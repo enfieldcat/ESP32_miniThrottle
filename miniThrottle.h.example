@@ -147,7 +147,9 @@
 // DELAYONSTART can also be used with serially connected DCC-EX to allow it to initialise prior to the throttle starting
 // DELAYONSTART = seconds before initialising comms with command station
 // SHOWPACKETSONSTART = display packets received & transmitted on starting
+// BOOTMESSAGE = text shown centred on the display while starting up, comment out for a blank screen
 #define DELAYONSTART 10
+#define BOOTMESSAGE "Booting..."
 //#define SHOWPACKETSONSTART 1
 
 /* ***********************************************************************\
@@ -158,18 +160,71 @@
 // Other displays can be supported, but initialisation in ESP32_miniThrottle.ino and some defs below will need adjusting
 //#define NODISPLAY    // No display
 //#define SSD1306      // SSD1306 128x64     I2C
+//#define SH1106       // SH1106  128x64     I2C (typically 1.3" OLED)
 //#define SSD1327      // SSD1327 128x128    I2C
 //#define ST7735       // ST7735  128x160x16 SPI
 //#define ST7789       // ST7789  135x240x16 SPI
 #define ILI9341      // ILI9341 240x320x16 SPI
+// -- or select ONE "Cheap Yellow Display" board; this sets driver, SPI pins & backlight for you --
+//#define CYD          // ESP32-2432S028R 2.8" ILI9341, micro-USB only
+//#define CYD2USB      // ESP32-2432S028  2.8" ST7789, micro-USB + USB-C
+//#define CYD24        // ESP32-2432S024  2.4" ILI9341 (untested)
+//#define CYD32        // ESP32-2432S032  3.2" ST7789  (untested)
+// Not supported (no lcdgfx driver): ESP32-3248S035 (ST7796), ESP32-2432S022 (parallel), ESP32-S3 RGB panels
+
+/* ***********************************************************************\
+ * CYD BOARD PRESETS - no need to edit, driven by the CYD selection above
+\*********************************************************************** */
+#if (defined(CYD) + defined(CYD2USB) + defined(CYD24) + defined(CYD32)) > 1
+#error "Select only one CYD board"
+#endif
+#if defined(CYD) || defined(CYD2USB) || defined(CYD24) || defined(CYD32)
+#if defined(NODISPLAY) || defined(SSD1306) || defined(SH1106) || defined(SSD1327) || defined(ST7735) || defined(ST7789)
+#error "CYD boards have a built-in display - do not also select a display type"
+#endif
+#ifndef ILI9341
+#define ILI9341               // all supported CYD panels are 240x320, driven by the ILI9341 class
+#endif
+#ifndef USESPI
+#define USESPI 1
+#endif
+#undef  SPI_RESET
+#undef  SPI_CS
+#undef  SPI_DC
+#undef  SPI_SCL
+#undef  SPI_MOSI
+#define SPI_RESET      -1     // tied to EN
+#define SPI_CS         15
+#define SPI_DC         2
+#define SPI_SCL        14
+#define SPI_MOSI       13
+#if defined(CYD2USB) || defined(CYD32)
+#define CYD_INVERT            // ST7789 panels need display inversion
+#define CYD_MIRROR            // ST7789 panels are mirrored vs ILI9341 MADCTL values
+#endif
+#if defined(CYD24) || defined(CYD32)
+#define BACKLIGHTPIN   27
+#else
+#define BACKLIGHTPIN   21
+#endif
+#if defined(CYD)
+#define CYD_NAME "cyd-2432s028r"
+#elif defined(CYD2USB)
+#define CYD_NAME "cyd-2432s028-2usb"
+#elif defined(CYD24)
+#define CYD_NAME "cyd-2432s024"
+#else
+#define CYD_NAME "cyd-2432s032"
+#endif
+#endif // CYD boards
 
 
 /* ***********************************************************************\
- * Enable I2C for offchip I/O and SSD1306 / SSD1327 displays
+ * Enable I2C for offchip I/O and SSD1306 / SH1106 / SSD1327 displays
 \*********************************************************************** */
 // Use one I2C bus for displays and another for instrumentation
 // Keep intrumentation I2C separate from displays
-#if defined (SSD1306) || defined (SSD1327)
+#if defined (SSD1306) || defined (SH1106) || defined (SSD1327)
 #define SDA_DISP_PIN   05    // i2c SDA pin, normally 21, built-in display uses 5 <-- test val 22
 #define SCK_DISP_PIN   04    // i2c SCK pin, normally 22, built-in display uses 4 <-- test val 23
 #endif // I2C displays
@@ -187,9 +242,11 @@
 // BACKLIGHTPIN - any PWM capable output
 // BACKLIGHTREF - Optional: Pins 32 - 39 only, optional 0-3V reference voltage for backlight, otherwise can be set at prompt
 // SCREENSAVER  - define idle time in minutes to screen blanking (screen saver), 0 = never blank
-#if defined (SDD1327) || defined (SDD1306) || defined (NODISPLAY)
+#if defined (SSD1327) || defined (SSD1306) || defined (SH1106) || defined (NODISPLAY)
 #else
+#ifndef BACKLIGHTPIN         // CYD presets set their own
 #define BACKLIGHTPIN 13
+#endif
 #ifdef BACKLIGHTPIN
 //#define BACKLIGHTREF 35
 #define SCREENSAVER 60
@@ -274,6 +331,8 @@
 /* ***********************************************************************\
  * ENCODERS AND SWITCHES
 \*********************************************************************** */
+// CYD boards: GPIO 25, 32, 33, 36, 39 are wired to the touch controller and are not on the headers.
+// Usable header pins are 22, 27 (not on CYD24/CYD32, used for backlight), 35 (input only), 1/3 (serial)
 #define ENCODE_UP      38   // encoder up bounce
 #define ENCODE_DN      37   // encoder down bounce
 #define ENCODE_SW      36   // encoder switch
@@ -307,17 +366,26 @@
 #ifdef SSD1306
 #define DISPLAYADDR  0x3c    // i2c display addr
 #define SCREENROTATE    2    // Screen can be rotated to 1 of 2 positions
-#define DISPLAYNAME "sdd1306"
+#define DISPLAYNAME "ssd1306"
 #ifndef USEI2C
 #define USEI2C
 #endif  // USEI2C
-#endif  // SDD1306
+#endif  // SSD1306
+//
+#ifdef SH1106
+#define DISPLAYADDR  0x3c    // i2c display addr
+#define SCREENROTATE    2    // Screen can be rotated to 1 of 2 positions
+#define DISPLAYNAME "sh1106"
+#ifndef USEI2C
+#define USEI2C
+#endif  // USEI2C
+#endif  // SH1106
 //
 #ifdef SSD1327
 #define DISPLAYADDR  0x3c    // i2c display addr
-#define DISPLAYNAME "sdd1327"
+#define DISPLAYNAME "ssd1327"
 #ifndef USEI2C  // USEI2C
-#define USEI2C  // SDD1327
+#define USEI2C  // SSD1327
 #endif
 #endif
 //
@@ -342,7 +410,11 @@
 #endif
 //
 #ifdef ILI9341
+#ifdef CYD_NAME
+#define DISPLAYNAME CYD_NAME
+#else
 #define DISPLAYNAME "ili9341"
+#endif
 #define COLORDISPLAY
 #define SCALEFONT
 #define SCREENROTATE    4    // 4 different rotation positions

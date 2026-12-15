@@ -38,6 +38,9 @@ extern pinVar_s pinVars[];
 #ifdef SSD1306
 DisplaySSD1306_128x64_I2C display (-1,{0, DISPLAYADDR, SCK_DISP_PIN, SDA_DISP_PIN, (uint32_t) -1});
 #endif
+#ifdef SH1106
+DisplaySH1106_128x64_I2C display (-1,{0, DISPLAYADDR, SCK_DISP_PIN, SDA_DISP_PIN, (uint32_t) -1});
+#endif
 #ifdef SSD1327
 DisplaySSD1327_128x128_I2C display (-1,{0, DISPLAYADDR, SCK_DISP_PIN, SDA_DISP_PIN, (uint32_t) -1});
 #endif
@@ -280,7 +283,7 @@ static const  char* const defaultCertificate = \
 "HlUjr8gRsI3qfJOQFy/9rKIJR0Y/8Omwt/8oTWgy1mdeHmmjk7j1nYsvC9JSQ6Zv\n" \
 "MldlTTKB3zhThV1+XWYp6rjd5JW1zbVWEkLNxE7GJThEUG3szgBVGP7pSWTUTsqX\n" \
 "nLRbwHOoq7hHwg==\n" \
-"-----END CERTIFICATE-----\n" ;
+"-----END CERTIFICATE-----\n";
 #endif  //  CERTFILE
 #ifdef WEBLIFETIME
 static const unsigned char favIcon[] = {0x00,0x00,0x01,0x00,0x01,0x00,0x10,0x10,0x10,0x00,0x01,0x00,0x04,0x00,0x28,0x01,
@@ -362,7 +365,7 @@ static const char *cssTemplate = {"* { font-family: system-ui; }\n" \
 ".form-row { margin-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }\n" \
 ".form-row label { font-size: 13px; font-weight: 600; }\n" \
 ".hidden { display: none !important; }\n" \
-".modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 10px; border-top: 1px dashed #00D; }\n" \
+".modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 10px; border-top: 1px dashed #00D; }\n",
 };
 /* static const char *cssTemplate = {"* { font-family: system-ui; }\n" \
 "html { text-align: left; }\n" \
@@ -392,7 +395,7 @@ static const char *sampleAuto = {"# Sample automation of power and keypad tasks\
 "# delete exit line to allow rest of automation to run\nexit\n#\n" \
 "# wait for connection and power on\nwaitfor connected\nrem connected proceeding with automation.\ndelay 1000\npower on\nwaitfor trackpower\n#\n" \
 "# Now set up initial route\nroute initial\ndelay 5000\n#\n" \
-"# Do some keypad setup\nkey L\ndelay 1000\nkey U\ndelay 500\nkey U\ndelay 500\nkey U\n" \
+"# Do some keypad setup\nkey L\ndelay 1000\nkey U\ndelay 500\nkey U\ndelay 500\nkey U\n",
 };
 static const char *sampleConfig = {"# Sample file for adding definitions to miniThrottle\n" \
 "#\nTypically this may be used to define a locomotive roster and turnouts for\n" \
@@ -428,10 +431,10 @@ static const char *sampleConfig = {"# Sample file for adding definitions to mini
 "cpuspeed 240\n" \
 "name trainCtrl\n" \
 "wifi 3 BrocolliSoup PepperCorns123\n" \
-"restart\n" \
+"restart\n",
 };
 static const char *sampleCommand = { "# Sample file showing running of a command to start diag port\n" \
-"diag\n\n" \
+"diag\n\n",
 };
 #endif  //  FILESUPPORT
 
@@ -794,6 +797,12 @@ void setup()
   #endif  //  SERIALCTRL
 
 
+  // Put up a boot message while we wait. Skipped for I2C displays sharing Wire with the
+  // instrumentation bus, as starting the display first would take over the Wire pins.
+  #if defined(BOOTMESSAGE) && !defined(NODISPLAY) && !(defined(USEI2C) && defined(USE_INSTR))
+  showBootScreen();
+  #endif
+
   // If a delayed network start is required, count down to it, but allow for interaction.
   #ifdef DELAYONSTART
   {
@@ -801,7 +810,7 @@ void setup()
     if (delayOnStart>120) delayOnStart = 120;   // 2 minute max wait!
     if (delayOnStart > 0) {
       if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-        Serial.printf ("%s Waiting %d seconds before starting network services and initialising display.\r\n", getTimeStamp(), delayOnStart);
+        Serial.printf ("%s Waiting %d seconds before starting network services.\r\n", getTimeStamp(), delayOnStart);
         Serial.printf ("%s Count down:", getTimeStamp());
         xSemaphoreGive(consoleSem);
       }
@@ -1004,16 +1013,14 @@ void loop()
 
 
 
-void initialiseDisplay(int32_t myThread)
+#ifndef NODISPLAY
+// Start the display hardware once - may be called early from setup() for the boot screen
+void startDisplay()
 {
-  char commandKey;
+  static bool displayStarted = false;
 
-  #ifdef NODISPLAY
-  if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
-    Serial.printf ("%s No display device\r\n", getTimeStamp());
-    xSemaphoreGive(consoleSem);
-  }
-  #else  // NODISPLAY
+  if (displayStarted) return;
+  displayStarted = true;
   if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
     Serial.printf ("%s Start device display (", getTimeStamp());
     #ifdef DISPLAYNAME
@@ -1035,7 +1042,59 @@ void initialiseDisplay(int32_t myThread)
     xSemaphoreGive(consoleSem);
   }
   display.begin();
-  setupFonts();
+  #ifdef ILI9341
+  // lcdgfx sends SWRESET with no delay, so with no HW reset pin (eg CYD) the
+  // init commands are dropped. Wake the panel and set the pixel format here.
+  delay(10);
+  display.getInterface().start();
+  display.getInterface().setDataMode(0);
+  display.getInterface().send(0x11);          // SLPOUT
+  display.getInterface().stop();
+  delay(120);
+  display.getInterface().start();
+  display.getInterface().setDataMode(0);
+  display.getInterface().send(0x3A);          // COLMOD
+  display.getInterface().setDataMode(1);
+  display.getInterface().send(0x55);          // 16-bit RGB565
+  display.getInterface().stop();
+  #ifdef CYD_INVERT
+  display.getInterface().invertMode();        // INVON - ST7789 panels on CYD boards need inversion
+  #endif
+  #endif
+}
+
+
+#ifdef BOOTMESSAGE
+// Show BOOTMESSAGE (from miniThrottle.h) while setup() waits for DELAYONSTART etc
+void showBootScreen()
+{
+  const char bootMsg[] = BOOTMESSAGE;
+  int x, y;
+
+  startDisplay();
+  setupFonts();   // font, rotation, colours and clear screen
+  x = ((int) screenWidth  - (int) ((sizeof(bootMsg)-1) * selFontWidth)) / 2;
+  y = ((int) screenHeight - (int) selFontHeight) / 2;
+  if (x < 0) x = 0;
+  if (y < 0) y = 0;
+  display.printFixed (x, y, bootMsg, STYLE_NORMAL);
+}
+#endif  // BOOTMESSAGE
+#endif  // NODISPLAY
+
+
+void initialiseDisplay(int32_t myThread)
+{
+  char commandKey;
+
+  #ifdef NODISPLAY
+  if (xSemaphoreTake(consoleSem, pdMS_TO_TICKS(TIMEOUT)) == pdTRUE) {
+    Serial.printf ("%s No display device\r\n", getTimeStamp());
+    xSemaphoreGive(consoleSem);
+  }
+  #else  // NODISPLAY
+  startDisplay();
+  setupFonts();   // calls setRotation() -> MADCTL + DISPON, clears any boot screen
 
   // No keypad or encoder => not locally controllable, so no menu just show info
   // loop forever - but check for wifi connectivity
@@ -1043,7 +1102,7 @@ void initialiseDisplay(int32_t myThread)
   #ifdef keynone
   while (true) {
     hwmThread(myThread);
-    displayInfo();
+    displayInfo(myThread);
     delay (20000);     // 20 second timeout
   }
   #endif  // keynone

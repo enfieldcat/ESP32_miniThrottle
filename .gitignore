@@ -3,6 +3,8 @@ a_font_16x32.ino
 a_font_32x64.ino
 miniThrottle.zip
 miniThrottle.h
+miniThrottle.h.*
+!miniThrottle.h.example
 miniThrottleHandheld.h
 miniThrottleNoCtrl.h
 miniThrottleNoDisp.h
@@ -10,4 +12,9 @@ miniThrottleStackRelay.h
 miniThrottleRelay.h
 partitions.csv
 *.bak
+.pio
+.vscode/.browse.c_cpp.db*
+.vscode/c_cpp_properties.json
+.vscode/launch.json
+.vscode/ipch
 connectMgr-Copy.ino.old
